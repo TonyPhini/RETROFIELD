@@ -1,0 +1,114 @@
+import * as maplibregl from 'maplibre-gl';
+import { IS_ANDROID } from '../export';
+
+import { $ } from './dom';
+import { jumpToGps } from './form';
+import { map } from './map';
+import { updateSurveyStatus } from './profile';
+import { receiverActive } from './receiver';
+import { toast } from './sheet';
+import { updateStake } from './stake';
+import { followGps, gps, gpsFresh, mode, setState, waitingForGps } from './state';
+import { recordTrackSample } from './tracks';
+
+// --- GPS -------------------------------------------------------------------
+
+function circle([lng, lat]: [number, number], meters: number): GeoJSON.Polygon {
+  const ring: [number, number][] = [];
+  for (let i = 0; i <= 48; i++) {
+    const a = (i / 48) * 2 * Math.PI;
+    ring.push([lng + ((meters / 111320) * Math.cos(a)) / Math.cos((lat * Math.PI) / 180), lat + (meters / 110540) * Math.sin(a)]);
+  }
+  return { type: 'Polygon', coordinates: [ring] };
+}
+
+export function updateGpsLayer() {
+  if (mode.kind === 'stake') updateStake();
+  const src = map.getSource('rf-gps') as maplibregl.GeoJSONSource | undefined;
+  if (!src) return;
+  src.setData({
+    type: 'FeatureCollection',
+    features: gps
+      ? [
+          { type: 'Feature', properties: {}, geometry: circle(gps.lngLat, gps.accuracy) },
+          { type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: gps.lngLat } },
+        ]
+      : [],
+  });
+}
+
+let watchId: number | null = null;
+
+let approximateWarned = false;
+
+/// Avvia (o, con `restart`, riavvia) la lettura del GPS del telefono.
+export function startGps(restart = false) {
+  if (watchId != null && !restart) return;
+  if (!('geolocation' in navigator)) return toast('GPS not available on this device');
+  if (watchId != null) navigator.geolocation.clearWatch(watchId);
+  watchId = navigator.geolocation.watchPosition(
+    (pos) => {
+      if (receiverActive()) return; // il ricevitore esterno ha la precedenza
+      // Posizioni rimaste in memoria da prima (per esempio da casa): non servono.
+      if (Date.now() - pos.timestamp > 10000) return;
+      const gps = { lngLat: [pos.coords.longitude, pos.coords.latitude] as [number, number], accuracy: pos.coords.accuracy, altitude: pos.coords.altitude, at: Date.now() };
+      setState({ gps });
+      if (pos.coords.accuracy > 1000 && !approximateWarned) {
+        approximateWarned = true;
+        toast(
+          IS_ANDROID
+            ? 'Location is approximate: in Android Settings → Apps → RETROFIELD → Permissions → Location, turn on Use precise location'
+            : 'Location is approximate: in iOS Settings → RETROFIELD → Location, turn on Precise Location',
+          8000,
+        );
+      }
+      const chip = $('#gps-chip');
+      chip.hidden = false;
+      chip.textContent = `GPS ±${gps.accuracy < 10 ? gps.accuracy.toFixed(1) : Math.round(gps.accuracy)} m`;
+      chip.className = `chip ${gps.accuracy <= 5 ? 'good' : gps.accuracy <= 20 ? 'fair' : 'poor'}`;
+      updateGpsLayer();
+      updateSurveyStatus();
+      recordTrackSample(gps.lngLat[0], gps.lngLat[1], gps.altitude, gps.accuracy);
+      if (followGps) map.easeTo({ center: gps.lngLat });
+      if (waitingForGps) jumpToGps();
+    },
+    (err) =>
+      toast(
+        err.code === 1
+          ? IS_ANDROID
+            ? 'Location permission denied: allow it in Android Settings → Apps → RETROFIELD → Permissions → Location'
+            : 'Location permission denied: allow it in iOS Settings → RETROFIELD → Location'
+          : 'Location not available',
+      ),
+    { enableHighAccuracy: true, maximumAge: 0 },
+  );
+}
+
+// iOS sospende la pagina quando lo schermo si blocca o si cambia app, e la lettura del GPS può
+// non ripartire: al ritorno la si riavvia.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && watchId != null) startGps(true);
+});
+
+// Senza posizioni recenti l'indicatore lo dice, invece di mostrare l'ultima come se fosse buona.
+setInterval(() => {
+  if (!gps || gpsFresh()) return;
+  const chip = $('#gps-chip');
+  chip.hidden = false;
+  chip.textContent = `GPS: no position for ${Math.round((Date.now() - gps.at) / 1000)} s`;
+  chip.className = 'chip poor';
+}, 3000);
+
+$('#btn-gps').onclick = () => {
+  startGps(!gpsFresh());
+  setState({ followGps: !followGps });
+  $('#btn-gps').classList.toggle('on', followGps);
+  if (followGps && gpsFresh()) map.easeTo({ center: gps!.lngLat, zoom: Math.max(map.getZoom(), 17) });
+  else if (followGps) toast('Finding your location…');
+};
+map.on('dragstart', () => {
+  if (followGps) {
+    setState({ followGps: false });
+    $('#btn-gps').classList.remove('on');
+  }
+});

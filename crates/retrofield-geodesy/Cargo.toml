@@ -1,0 +1,12 @@
+[package]
+name = "retrofield-geodesy"
+description = "Sistemi di riferimento di RETROFIELD: trasformazioni da e verso WGS84 con parametri EPSG per regione"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+proj4rs = "0.3.0"
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true

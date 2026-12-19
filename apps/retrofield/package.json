@@ -1,0 +1,30 @@
+{
+  "name": "retrofield",
+  "private": true,
+  "license": "MIT",
+  "version": "0.3.4",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "tauri": "tauri",
+    "dev:ios": "tauri ios dev",
+    "dev:android": "tauri android dev",
+    "check": "tsc --noEmit && node scripts/check-topo.ts && node scripts/check-geodesy.ts && node scripts/check-geology.ts && node scripts/check-pointsio.ts && node scripts/check-export.ts && node scripts/check-tracks.ts && node scripts/check-cogo-formats.ts && node scripts/check-pano360.ts && node scripts/check-dtm-catasto.ts && node scripts/check-khimaira.ts && node scripts/check-exif.ts && node scripts/check-crs-tools.ts",
+    "e2e": "node scripts/e2e.ts"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.12.4",
+    "maplibre-gl": "^6.15.0",
+    "proj4": "^2.22.0"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.12.4",
+    "@types/geojson": "^7946.0.16",
+    "@types/proj4": "^2.5.6",
+    "puppeteer-core": "^24.43.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.5"
+  }
+}

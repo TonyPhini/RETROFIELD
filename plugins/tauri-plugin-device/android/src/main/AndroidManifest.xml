@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- File esportati e segnalazioni passati alle altre app (condivisione, posta). -->
+        <provider
+            android:name="io.github.tonyphini.device.DeviceFileProvider"
+            android:authorities="${applicationId}.device.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/device_file_paths" />
+        </provider>
+    </application>
+</manifest>

@@ -1,0 +1,15 @@
+[package]
+name = "tauri-plugin-device"
+description = "Funzioni native del telefono per RETROFIELD: archivio sicuro, esportazione e condivisione file, screenshot, mail, aptica, tasti volume e log errori"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+links = "tauri-plugin-device"
+
+[dependencies]
+tauri = { version = "2.12.5" }
+serde.workspace = true
+thiserror = "2"
+
+[build-dependencies]
+tauri-plugin = { version = "2.7.2", features = ["build"] }

@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>RETROFIELD Server — Dashboard</title>
+  <style>
+    :root { --nero:#000; --bianco:#fff; --rosso:#e3001b; --grigio:#eee; --tenue:#555; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--grigio); color:var(--nero); font:16px/1.35 ui-monospace, SFMono-Regular, Menlo, monospace; }
+    header { background:var(--bianco); border-bottom:2px solid var(--nero); padding:12px 16px; display:flex; align-items:center; justify-content:space-between; gap:12px; }
+    h1 { margin:0; font-size:22px; letter-spacing:0.06em; }
+    main { max-width:1080px; margin:20px auto; padding:0 16px 40px; display:grid; grid-template-columns:300px 1fr; gap:16px; }
+    @media (max-width:760px) { main { grid-template-columns:1fr; } }
+    .panel { background:var(--bianco); border:2px solid var(--nero); box-shadow:3px 3px 0 var(--nero); padding:14px; }
+    .panel h2 { margin:0 0 10px; font-size:17px; border-bottom:2px solid var(--nero); padding-bottom:6px; text-transform:uppercase; }
+    .btn { background:var(--bianco); color:var(--nero); border:2px solid var(--nero); box-shadow:2px 2px 0 var(--nero); padding:6px 10px; font:inherit; cursor:pointer; }
+    .btn:active { transform:translate(2px,2px); box-shadow:none; }
+    .btn.primary { background:var(--nero); color:var(--bianco); }
+    .btn.red { background:var(--rosso); color:var(--bianco); }
+    input { font:inherit; border:2px solid var(--nero); padding:6px 8px; background:var(--bianco); }
+    ul.proj { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:8px; }
+    ul.proj button { width:100%; text-align:left; background:var(--bianco); border:2px solid var(--nero); padding:8px 10px; cursor:pointer; font:inherit; }
+    ul.proj button.on { background:var(--nero); color:var(--bianco); }
+    ul.proj small { display:block; color:var(--tenue); font-size:13px; }
+    ul.proj button.on small { color:#ccc; }
+    table { width:100%; border-collapse:collapse; margin-top:8px; font-size:14px; }
+    th, td { border-bottom:1px solid var(--nero); padding:6px 8px; text-align:left; }
+    th { background:var(--grigio); }
+    .gallery { display:grid; grid-template-columns:repeat(auto-fill, minmax(140px, 1fr)); gap:10px; margin-top:10px; }
+    .photo-card { border:2px solid var(--nero); padding:4px; background:var(--bianco); }
+    .photo-card img { width:100%; height:110px; object-fit:cover; display:block; border:1px solid var(--nero); }
+    .photo-card small { display:block; margin-top:4px; word-break:break-all; font-size:11px; }
+    pre.diff { background:var(--grigio); border:2px solid var(--nero); padding:10px; overflow:auto; max-height:280px; font-size:13px; }
+    .muted { color:var(--tenue); }
+    .toolbar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:12px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div><h1>RETROFIELD SERVER</h1><div class="muted" id="srv-status">Connecting…</div></div>
+    <div style="display:flex;gap:8px;align-items:center">
+      <input id="tok" type="password" placeholder="Bearer token (optional)" />
+      <button class="btn primary" id="btn-reload">Refresh</button>
+    </div>
+  </header>
+  <main>
+    <section class="panel">
+      <h2>Projects</h2>
+      <ul class="proj" id="proj-list"></ul>
+    </section>
+    <section class="panel" id="detail">
+      <h2>Project details</h2>
+      <p class="muted">Select a project on the left to inspect version history, diff, photos and download the .rgis file.</p>
+    </section>
+  </main>
+  <script>
+    const tokEl = document.getElementById('tok');
+    tokEl.value = localStorage.getItem('rf.dash.token') || '';
+    const hdrs = () => (tokEl.value.trim() ? { Authorization: 'Bearer ' + tokEl.value.trim() } : {});
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+    const encPath = (p) => String(p).split('/').map(encodeURIComponent).join('/');
+    let blobUrls = [];
+    const clearBlobs = () => { blobUrls.splice(0).forEach((u) => URL.revokeObjectURL(u)); };
+    async function api(path) {
+      const r = await fetch('/api' + path, { headers: hdrs() });
+      if (!r.ok) throw new Error(r.status + ' ' + (await r.text()));
+      return r.json();
+    }
+    async function fetchBlobUrl(path) {
+      const r = await fetch('/api' + path, { headers: hdrs() });
+      if (!r.ok) throw new Error(r.status + ' ' + (await r.text()));
+      const url = URL.createObjectURL(await r.blob());
+      blobUrls.push(url);
+      return url;
+    }
+    let selected = null;
+    async function loadProjects() {
+      localStorage.setItem('rf.dash.token', tokEl.value.trim());
+      const status = document.getElementById('srv-status');
+      const list = document.getElementById('proj-list');
+      try {
+        const projects = await api('/projects');
+        const fmt = (sec) => (sec ? new Date(sec * 1000).toISOString().slice(0, 16).replace('T', ' ') : '');
+        status.textContent = projects.length + ' project(s) on server';
+        list.innerHTML = projects.length
+          ? projects.map((p) => `<li><button class="${p.name === selected ? 'on' : ''}" data-p="${esc(p.name)}"><b>${esc(p.title || p.name)}</b><small>${esc(p.name)} · v${p.version}${p.updated ? ' · ' + fmt(p.updated) : ''}</small></button></li>`).join('')
+          : '<li class="muted">No projects uploaded yet.</li>';
+        list.querySelectorAll('[data-p]').forEach((b) => {
+          b.onclick = () => openProject(b.dataset.p);
+        });
+      } catch (e) {
+        status.textContent = 'Error: ' + e.message;
+        list.innerHTML = '';
+      }
+    }
+    async function openProject(name) {
+      selected = name;
+      clearBlobs();
+      loadProjects();
+      const box = document.getElementById('detail');
+      box.innerHTML = '<h2>' + esc(name) + '</h2><p class="muted">Loading…</p>';
+      try {
+        const [versions, files] = await Promise.all([
+          api('/projects/' + encodeURIComponent(name) + '/versions'),
+          api('/projects/' + encodeURIComponent(name) + '/files'),
+        ]);
+        const fmtTime = (sec) => (sec ? new Date(sec * 1000).toISOString().replace('T', ' ').slice(0, 19) : '');
+        const vRows = [...versions].reverse().map((v) => {
+          const diffBtn = v.version > 1 ? `<button class="btn" data-diff="${v.version - 1}:${v.version}">Diff v${v.version - 1}→v${v.version}</button>` : '';
+          return `<tr><td><b>v${v.version}</b></td><td>${esc(v.author)}</td><td>${esc(fmtTime(v.time))}</td><td>+${v.added} ~${v.updated} -${v.deleted}</td><td>${diffBtn}</td></tr>`;
+        }).join('');
+        const photos = files.filter((f) => /\.(jpe?g|png|webp)$/i.test(f.path));
+        const otherFiles = files.filter((f) => !/\.(jpe?g|png|webp)$/i.test(f.path));
+        box.innerHTML = `
+          <h2>${esc(name)}</h2>
+          <div class="toolbar">
+            <button class="btn primary" id="btn-dl-rgis">Download .rgis</button>
+            <span class="muted">${versions.length} version(s) · ${files.length} file(s)</span>
+          </div>
+          <h3>Version history</h3>
+          <table><thead><tr><th>Ver</th><th>Author</th><th>Timestamp</th><th>Changes</th><th>Diff</th></tr></thead><tbody>${vRows}</tbody></table>
+          <div id="diff-box"></div>
+          <h3 style="margin-top:16px">Photos (${photos.length})</h3>
+          ${photos.length ? `<div class="gallery">${photos.map((f, i) => `<div class="photo-card"><a href="#" data-open-img="${i}"><img data-photo-idx="${i}" alt="${esc(f.path)}" /></a><small>${esc(f.path)}</small></div>`).join('')}</div>` : '<p class="muted">No photos uploaded.</p>'}
+          ${otherFiles.length ? `<h3 style="margin-top:16px">Other files (${otherFiles.length})</h3><ul>${otherFiles.map((f) => `<li><a href="#" data-dl-file="${esc(f.path)}">${esc(f.path)}</a> (${f.size} B)</li>`).join('')}</ul>` : ''}
+        `;
+        document.getElementById('btn-dl-rgis').onclick = async () => {
+          try {
+            const url = await fetchBlobUrl('/projects/' + encodeURIComponent(name) + '/download');
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = name + '.rgis';
+            a.click();
+          } catch (e) {
+            document.getElementById('srv-status').textContent = 'Download error: ' + e.message;
+          }
+        };
+        photos.forEach(async (f, i) => {
+          try {
+            const url = await fetchBlobUrl('/projects/' + encodeURIComponent(name) + '/files/' + encPath(f.path));
+            const img = box.querySelector(`[data-photo-idx="${i}"]`);
+            const link = box.querySelector(`[data-open-img="${i}"]`);
+            if (img) img.src = url;
+            if (link) { link.href = url; link.target = '_blank'; }
+          } catch { /* ignore */ }
+        });
+        box.querySelectorAll('[data-dl-file]').forEach((a) => {
+          a.onclick = async (ev) => {
+            ev.preventDefault();
+            const rel = a.dataset.dlFile;
+            const url = await fetchBlobUrl('/projects/' + encodeURIComponent(name) + '/files/' + encPath(rel));
+            const dl = document.createElement('a');
+            dl.href = url;
+            dl.download = rel.split('/').pop() || 'file';
+            dl.click();
+          };
+        });
+        box.querySelectorAll('[data-diff]').forEach((btn) => {
+          btn.onclick = async () => {
+            const [v1, v2] = btn.dataset.diff.split(':');
+            const out = document.getElementById('diff-box');
+            out.innerHTML = '<p class="muted">Computing diff…</p>';
+            try {
+              const d = await api('/projects/' + encodeURIComponent(name) + '/diff/' + v1 + '/' + v2);
+              out.innerHTML = `<h4>Diff v${esc(v1)} → v${esc(v2)}</h4><pre class="diff">${esc(JSON.stringify(d, null, 2))}</pre>`;
+            } catch (e) {
+              out.innerHTML = '<p style="color:#e3001b">' + esc(e.message) + '</p>';
+            }
+          };
+        });
+      } catch (e) {
+        box.innerHTML = '<h2>' + esc(name) + '</h2><p style="color:#e3001b">' + esc(e.message) + '</p>';
+      }
+    }
+    document.getElementById('btn-reload').onclick = () => {
+      if (selected) openProject(selected);
+      else loadProjects();
+    };
+    loadProjects();
+  </script>
+</body>
+</html>

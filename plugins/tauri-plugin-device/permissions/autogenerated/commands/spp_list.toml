@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-spp-list"
+description = "Enables the spp_list command without any pre-configured scope."
+commands.allow = ["spp_list"]
+
+[[permission]]
+identifier = "deny-spp-list"
+description = "Denies the spp_list command without any pre-configured scope."
+commands.deny = ["spp_list"]

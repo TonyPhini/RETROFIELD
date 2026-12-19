@@ -1,0 +1,20 @@
+cff-version: 1.2.0
+message: "If you use RETROFIELD, please cite it as below."
+type: software
+title: "RETROFIELD: 1-bit offline field GIS and RTK GNSS surveying app"
+abstract: "Offline field GIS, RTK GNSS and topographic surveying companion for RustGIS projects, for iOS, Android and the web."
+authors:
+  - family-names: Fini
+    given-names: Antonio Maria
+    orcid: "https://orcid.org/0009-0000-7904-8434"
+version: 0.3.4
+date-released: 2026-12-19
+license: MIT
+repository-code: "https://github.com/TonyPhini/RETROFIELD"
+keywords:
+  - GIS
+  - GNSS
+  - RTK
+  - surveying
+  - LiDAR
+  - RustGIS

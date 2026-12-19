@@ -1,0 +1,1910 @@
+{
+"2046": [
+"Hartebeesthoek94 / Lo15",
+"proj4js: scarto 5071584.9805 m"
+],
+"2047": [
+"Hartebeesthoek94 / Lo17",
+"proj4js: scarto 6765676.2960 m"
+],
+"2048": [
+"Hartebeesthoek94 / Lo19",
+"proj4js: scarto 7001651.1061 m"
+],
+"2049": [
+"Hartebeesthoek94 / Lo21",
+"proj4js: scarto 6600320.4620 m"
+],
+"2050": [
+"Hartebeesthoek94 / Lo23",
+"proj4js: scarto 6587018.6846 m"
+],
+"2051": [
+"Hartebeesthoek94 / Lo25",
+"proj4js: scarto 6526053.3271 m"
+],
+"2052": [
+"Hartebeesthoek94 / Lo27",
+"proj4js: scarto 6280000.3571 m"
+],
+"2053": [
+"Hartebeesthoek94 / Lo29",
+"proj4js: scarto 6103797.9912 m"
+],
+"2054": [
+"Hartebeesthoek94 / Lo31",
+"proj4js: scarto 5930939.9124 m"
+],
+"2055": [
+"Hartebeesthoek94 / Lo33",
+"proj4js: scarto 6169264.9348 m"
+],
+"2094": [
+"WGS 72BE / TM 106 NE",
+"proj4js: scarto 0.3429 m"
+],
+"3415": [
+"WGS 72BE / South China Sea Lambert",
+"proj4js: scarto 0.1247 m"
+],
+"3460": [
+"Fiji 1986 / Fiji Map Grid",
+"proj4js: scarto 0.1033 m"
+],
+"5513": [
+"S-JTSK / Krovak",
+"proj4js: scarto 2387202.2547 m"
+],
+"5515": [
+"S-JTSK/05 / Modified Krovak",
+"proj4js: Could not get projection name from: +proj=mod_krovak +axis=swu +lat_0=49.5 +lon_"
+],
+"5516": [
+"S-JTSK/05 / Modified Krovak East North",
+"proj4js: Could not get projection name from: +proj=mod_krovak +lat_0=49.5 +lon_0=24.83333"
+],
+"6244": [
+"MAGNA-SIRGAS / Arauca urban grid",
+"proj4js: Could not get projection name from: +proj=col_urban +lat_0=7.08760639166667 +lon"
+],
+"6245": [
+"MAGNA-SIRGAS / Armenia urban grid",
+"proj4js: Could not get projection name from: +proj=col_urban +lat_0=4.532325 +lon_0=-75.6"
+],
+"6246": [
+"MAGNA-SIRGAS / Barranquilla urban grid",
+"proj4js: Could not get projection name from: +proj=col_urban +lat_0=10.9231830833333 +lon"
+],
+"6247": [
+"MAGNA-SIRGAS / Bogota urban grid",
+"proj4js: Could not get projection name from: +proj=col_urban +lat_0=4.68048611111111 +lon"
+],
+"6248": [
+"MAGNA-SIRGAS / Bucaramanga urban grid",
+"proj4js: Could not get projection name from: +proj=col_urban +lat_0=7.07888714166667 +lon"
+],
+"6249": [
+"MAGNA-SIRGAS / Cali urban grid",
+"proj4js: Could not get projection name from: +proj=col_urban +lat_0=3.44188333333333 +lon"
+],
+"6250": [
+"MAGNA-SIRGAS / Cartagena urban grid",
+"proj4js: Could not get projection name from: +proj=col_urban +lat_0=10.3970475 +lon_0=-75"
+],
+"6251": [
+"MAGNA-SIRGAS / Cucuta urban grid",
+"proj4js: Could not get projection name from: +proj=col_urban +lat_0=7.88893673611111 +lon"
+],
+"6252": [
+"MAGNA-SIRGAS / Florencia urban grid",
+"proj4js: Could not get projection name from: +proj=col_urban +lat_0=1.62101229444444 +lon"
+],
+"6253": [
+"MAGNA-SIRGAS / Ibague urban grid",
+"proj4js: Could not get projection name from: +proj=col_urban +lat_0=4.41941282777778 +lon"
+],
+"6254": [
+"MAGNA-SIRGAS / Inirida urban grid",
+"proj4js: Could not get projection name from: +proj=col_urban +lat_0=3.84543818333333 +lon"
+],
+"6255": [
+"MAGNA-SIRGAS / Leticia urban grid",
+"proj4js: Could not get projection name from: +proj=col_urban +lat_0=-4.19768404722222 +lo"
+],
+"6256": [
+"MAGNA-SIRGAS / Manizales urban grid",
+"proj4js: Could not get projection name from: +proj=col_urban +lat_0=5.06815388888889 +lon"
+],
+"6257": [
+"MAGNA-SIRGAS / Medellin urban grid",
+"proj4js: Could not get projection name from: +proj=col_urban +lat_0=6.22920888888889 +lon"
+],
+"6258": [
+"MAGNA-SIRGAS / Mitu urban grid",
+"proj4js: Could not get projection name from: +proj=col_urban +lat_0=1.24996936666667 +lon"
+],
+"6259": [
+"MAGNA-SIRGAS / Mocoa urban grid",
+"proj4js: Could not get projection name from: +proj=col_urban +lat_0=1.14002335833333 +lon"
+],
+"6260": [
+"MAGNA-SIRGAS / Monteria urban grid",
+"proj4js: Could not get projection name from: +proj=col_urban +lat_0=8.77308575555556 +lon"
+],
+"6261": [
+"MAGNA-SIRGAS / Neiva urban grid",
+"proj4js: Could not get projection name from: +proj=col_urban +lat_0=2.94241505555556 +lon"
+],
+"6262": [
+"MAGNA-SIRGAS / Pasto urban grid",
+"proj4js: Could not get projection name from: +proj=col_urban +lat_0=1.20098951388889 +lon"
+],
+"6263": [
+"MAGNA-SIRGAS / Pereira urban grid",
+"proj4js: Could not get projection name from: +proj=col_urban +lat_0=4.81359361111111 +lon"
+],
+"6264": [
+"MAGNA-SIRGAS / Popayan urban grid",
+"proj4js: Could not get projection name from: +proj=col_urban +lat_0=2.45615988333333 +lon"
+],
+"6265": [
+"MAGNA-SIRGAS / Puerto Carreno urban grid",
+"proj4js: Could not get projection name from: +proj=col_urban +lat_0=6.18072141388889 +lon"
+],
+"6266": [
+"MAGNA-SIRGAS / Quibdo urban grid",
+"proj4js: Could not get projection name from: +proj=col_urban +lat_0=5.69424766111111 +lon"
+],
+"6267": [
+"MAGNA-SIRGAS / Riohacha urban grid",
+"proj4js: Could not get projection name from: +proj=col_urban +lat_0=11.5369133277778 +lon"
+],
+"6268": [
+"MAGNA-SIRGAS / San Andres urban grid",
+"proj4js: Could not get projection name from: +proj=col_urban +lat_0=12.523794325 +lon_0=-"
+],
+"6269": [
+"MAGNA-SIRGAS / San Jose del Guaviare urban grid",
+"proj4js: Could not get projection name from: +proj=col_urban +lat_0=2.56407894166667 +lon"
+],
+"6270": [
+"MAGNA-SIRGAS / Santa Marta urban grid",
+"proj4js: Could not get projection name from: +proj=col_urban +lat_0=11.2196430555556 +lon"
+],
+"6271": [
+"MAGNA-SIRGAS / Sucre urban grid",
+"proj4js: Could not get projection name from: +proj=col_urban +lat_0=8.81055036666667 +lon"
+],
+"6272": [
+"MAGNA-SIRGAS / Tunja urban grid",
+"proj4js: Could not get projection name from: +proj=col_urban +lat_0=5.53419473888889 +lon"
+],
+"6273": [
+"MAGNA-SIRGAS / Valledupar urban grid",
+"proj4js: Could not get projection name from: +proj=col_urban +lat_0=10.4472611111111 +lon"
+],
+"6274": [
+"MAGNA-SIRGAS / Villavicencio urban grid",
+"proj4js: Could not get projection name from: +proj=col_urban +lat_0=4.1553751 +lon_0=-73."
+],
+"6275": [
+"MAGNA-SIRGAS / Yopal urban grid",
+"proj4js: Could not get projection name from: +proj=col_urban +lat_0=5.35392722222222 +lon"
+],
+"8352": [
+"S-JTSK [JTSK03] / Krovak",
+"proj4js: scarto 2286204.9671 m"
+],
+"8441": [
+"Tananarive / Laborde Grid",
+"proj4js: Could not get projection name from: +proj=labrd +lat_0=-18.9 +lon_0=46.437229166"
+],
+"9311": [
+"NAD27 / US National Atlas Equal Area",
+"proj4js: risultato non valido"
+],
+"20904": [
+"GSK-2011 / Gauss-Kruger zone 4",
+"proj4js: scarto 0.4920 m"
+],
+"20905": [
+"GSK-2011 / Gauss-Kruger zone 5",
+"proj4js: scarto 0.5654 m"
+],
+"20906": [
+"GSK-2011 / Gauss-Kruger zone 6",
+"proj4js: scarto 0.5426 m"
+],
+"20907": [
+"GSK-2011 / Gauss-Kruger zone 7",
+"proj4js: scarto 0.5051 m"
+],
+"20908": [
+"GSK-2011 / Gauss-Kruger zone 8",
+"proj4js: scarto 0.5508 m"
+],
+"20909": [
+"GSK-2011 / Gauss-Kruger zone 9",
+"proj4js: scarto 0.5541 m"
+],
+"20910": [
+"GSK-2011 / Gauss-Kruger zone 10",
+"proj4js: scarto 0.5997 m"
+],
+"20911": [
+"GSK-2011 / Gauss-Kruger zone 11",
+"proj4js: scarto 0.5999 m"
+],
+"20912": [
+"GSK-2011 / Gauss-Kruger zone 12",
+"proj4js: scarto 0.5939 m"
+],
+"20913": [
+"GSK-2011 / Gauss-Kruger zone 13",
+"proj4js: scarto 0.6021 m"
+],
+"20914": [
+"GSK-2011 / Gauss-Kruger zone 14",
+"proj4js: scarto 0.5966 m"
+],
+"20915": [
+"GSK-2011 / Gauss-Kruger zone 15",
+"proj4js: scarto 0.5900 m"
+],
+"20916": [
+"GSK-2011 / Gauss-Kruger zone 16",
+"proj4js: scarto 0.5943 m"
+],
+"20917": [
+"GSK-2011 / Gauss-Kruger zone 17",
+"proj4js: scarto 0.5934 m"
+],
+"20918": [
+"GSK-2011 / Gauss-Kruger zone 18",
+"proj4js: scarto 0.5842 m"
+],
+"20919": [
+"GSK-2011 / Gauss-Kruger zone 19",
+"proj4js: scarto 0.5691 m"
+],
+"20920": [
+"GSK-2011 / Gauss-Kruger zone 20",
+"proj4js: scarto 0.5668 m"
+],
+"20921": [
+"GSK-2011 / Gauss-Kruger zone 21",
+"proj4js: scarto 0.5670 m"
+],
+"20922": [
+"GSK-2011 / Gauss-Kruger zone 22",
+"proj4js: scarto 0.5213 m"
+],
+"20923": [
+"GSK-2011 / Gauss-Kruger zone 23",
+"proj4js: scarto 0.5351 m"
+],
+"20924": [
+"GSK-2011 / Gauss-Kruger zone 24",
+"proj4js: scarto 0.5508 m"
+],
+"20925": [
+"GSK-2011 / Gauss-Kruger zone 25",
+"proj4js: scarto 0.5428 m"
+],
+"20926": [
+"GSK-2011 / Gauss-Kruger zone 26",
+"proj4js: scarto 0.5505 m"
+],
+"20927": [
+"GSK-2011 / Gauss-Kruger zone 27",
+"proj4js: scarto 0.5763 m"
+],
+"20928": [
+"GSK-2011 / Gauss-Kruger zone 28",
+"proj4js: scarto 0.5622 m"
+],
+"20929": [
+"GSK-2011 / Gauss-Kruger zone 29",
+"proj4js: scarto 0.5628 m"
+],
+"20930": [
+"GSK-2011 / Gauss-Kruger zone 30",
+"proj4js: scarto 0.6038 m"
+],
+"20931": [
+"GSK-2011 / Gauss-Kruger zone 31",
+"proj4js: scarto 0.6170 m"
+],
+"20932": [
+"GSK-2011 / Gauss-Kruger zone 32",
+"proj4js: scarto 0.5949 m"
+],
+"21004": [
+"GSK-2011 / Gauss-Kruger CM 21E",
+"proj4js: scarto 0.4920 m"
+],
+"21005": [
+"GSK-2011 / Gauss-Kruger CM 27E",
+"proj4js: scarto 0.5654 m"
+],
+"21006": [
+"GSK-2011 / Gauss-Kruger CM 33E",
+"proj4js: scarto 0.5426 m"
+],
+"21007": [
+"GSK-2011 / Gauss-Kruger CM 39E",
+"proj4js: scarto 0.5051 m"
+],
+"21008": [
+"GSK-2011 / Gauss-Kruger CM 45E",
+"proj4js: scarto 0.5508 m"
+],
+"21009": [
+"GSK-2011 / Gauss-Kruger CM 51E",
+"proj4js: scarto 0.5541 m"
+],
+"21010": [
+"GSK-2011 / Gauss-Kruger CM 57E",
+"proj4js: scarto 0.5997 m"
+],
+"21011": [
+"GSK-2011 / Gauss-Kruger CM 63E",
+"proj4js: scarto 0.5999 m"
+],
+"21012": [
+"GSK-2011 / Gauss-Kruger CM 69E",
+"proj4js: scarto 0.5939 m"
+],
+"21013": [
+"GSK-2011 / Gauss-Kruger CM 75E",
+"proj4js: scarto 0.6021 m"
+],
+"21014": [
+"GSK-2011 / Gauss-Kruger CM 81E",
+"proj4js: scarto 0.5966 m"
+],
+"21015": [
+"GSK-2011 / Gauss-Kruger CM 87E",
+"proj4js: scarto 0.5900 m"
+],
+"21016": [
+"GSK-2011 / Gauss-Kruger CM 93E",
+"proj4js: scarto 0.5943 m"
+],
+"21017": [
+"GSK-2011 / Gauss-Kruger CM 99E",
+"proj4js: scarto 0.5934 m"
+],
+"21018": [
+"GSK-2011 / Gauss-Kruger CM 105E",
+"proj4js: scarto 0.5842 m"
+],
+"21019": [
+"GSK-2011 / Gauss-Kruger CM 111E",
+"proj4js: scarto 0.5691 m"
+],
+"21020": [
+"GSK-2011 / Gauss-Kruger CM 117E",
+"proj4js: scarto 0.5668 m"
+],
+"21021": [
+"GSK-2011 / Gauss-Kruger CM 123E",
+"proj4js: scarto 0.5670 m"
+],
+"21022": [
+"GSK-2011 / Gauss-Kruger CM 129E",
+"proj4js: scarto 0.5213 m"
+],
+"21023": [
+"GSK-2011 / Gauss-Kruger CM 135E",
+"proj4js: scarto 0.5351 m"
+],
+"21024": [
+"GSK-2011 / Gauss-Kruger CM 141E",
+"proj4js: scarto 0.5508 m"
+],
+"21025": [
+"GSK-2011 / Gauss-Kruger CM 147E",
+"proj4js: scarto 0.5428 m"
+],
+"21026": [
+"GSK-2011 / Gauss-Kruger CM 153E",
+"proj4js: scarto 0.5505 m"
+],
+"21027": [
+"GSK-2011 / Gauss-Kruger CM 159E",
+"proj4js: scarto 0.5763 m"
+],
+"21028": [
+"GSK-2011 / Gauss-Kruger CM 165E",
+"proj4js: scarto 0.5622 m"
+],
+"21029": [
+"GSK-2011 / Gauss-Kruger CM 171E",
+"proj4js: scarto 0.5628 m"
+],
+"21030": [
+"GSK-2011 / Gauss-Kruger CM 177E",
+"proj4js: scarto 0.6038 m"
+],
+"21031": [
+"GSK-2011 / Gauss-Kruger CM 177W",
+"proj4js: scarto 0.6170 m"
+],
+"21032": [
+"GSK-2011 / Gauss-Kruger CM 171W",
+"proj4js: scarto 0.5949 m"
+],
+"21207": [
+"GSK-2011 / GSK 3GK zone 7",
+"proj4js: scarto 0.4920 m"
+],
+"21208": [
+"GSK-2011 / GSK 3GK zone 8",
+"proj4js: scarto 0.4911 m"
+],
+"21209": [
+"GSK-2011 / GSK 3GK zone 9",
+"proj4js: scarto 0.5645 m"
+],
+"21210": [
+"GSK-2011 / GSK 3GK zone 10",
+"proj4js: scarto 0.5536 m"
+],
+"21211": [
+"GSK-2011 / GSK 3GK zone 11",
+"proj4js: scarto 0.5468 m"
+],
+"21212": [
+"GSK-2011 / GSK 3GK zone 12",
+"proj4js: scarto 0.5125 m"
+],
+"21213": [
+"GSK-2011 / GSK 3GK zone 13",
+"proj4js: scarto 0.5037 m"
+],
+"21214": [
+"GSK-2011 / GSK 3GK zone 14",
+"proj4js: scarto 0.5013 m"
+],
+"21215": [
+"GSK-2011 / GSK 3GK zone 15",
+"proj4js: scarto 0.5536 m"
+],
+"21216": [
+"GSK-2011 / GSK 3GK zone 16",
+"proj4js: scarto 0.5508 m"
+],
+"21217": [
+"GSK-2011 / GSK 3GK zone 17",
+"proj4js: scarto 0.5578 m"
+],
+"21218": [
+"GSK-2011 / GSK 3GK zone 18",
+"proj4js: scarto 0.5976 m"
+],
+"21219": [
+"GSK-2011 / GSK 3GK zone 19",
+"proj4js: scarto 0.5999 m"
+],
+"21220": [
+"GSK-2011 / GSK 3GK zone 20",
+"proj4js: scarto 0.5997 m"
+],
+"21221": [
+"GSK-2011 / GSK 3GK zone 21",
+"proj4js: scarto 0.6017 m"
+],
+"21222": [
+"GSK-2011 / GSK 3GK zone 22",
+"proj4js: scarto 0.6149 m"
+],
+"21223": [
+"GSK-2011 / GSK 3GK zone 23",
+"proj4js: scarto 0.5975 m"
+],
+"21224": [
+"GSK-2011 / GSK 3GK zone 24",
+"proj4js: scarto 0.5741 m"
+],
+"21225": [
+"GSK-2011 / GSK 3GK zone 25",
+"proj4js: scarto 0.6035 m"
+],
+"21226": [
+"GSK-2011 / GSK 3GK zone 26",
+"proj4js: scarto 0.6004 m"
+],
+"21227": [
+"GSK-2011 / GSK 3GK zone 27",
+"proj4js: scarto 0.5966 m"
+],
+"21228": [
+"GSK-2011 / GSK 3GK zone 28",
+"proj4js: scarto 0.5747 m"
+],
+"21229": [
+"GSK-2011 / GSK 3GK zone 29",
+"proj4js: scarto 0.5704 m"
+],
+"21230": [
+"GSK-2011 / GSK 3GK zone 30",
+"proj4js: scarto 0.5918 m"
+],
+"21231": [
+"GSK-2011 / GSK 3GK zone 31",
+"proj4js: scarto 0.5951 m"
+],
+"21232": [
+"GSK-2011 / GSK 3GK zone 32",
+"proj4js: scarto 0.5935 m"
+],
+"21233": [
+"GSK-2011 / GSK 3GK zone 33",
+"proj4js: scarto 0.5916 m"
+],
+"21234": [
+"GSK-2011 / GSK 3GK zone 34",
+"proj4js: scarto 0.5878 m"
+],
+"21235": [
+"GSK-2011 / GSK 3GK zone 35",
+"proj4js: scarto 0.5852 m"
+],
+"21236": [
+"GSK-2011 / GSK 3GK zone 36",
+"proj4js: scarto 0.5772 m"
+],
+"21237": [
+"GSK-2011 / GSK 3GK zone 37",
+"proj4js: scarto 0.5691 m"
+],
+"21238": [
+"GSK-2011 / GSK 3GK zone 38",
+"proj4js: scarto 0.5702 m"
+],
+"21239": [
+"GSK-2011 / GSK 3GK zone 39",
+"proj4js: scarto 0.5595 m"
+],
+"21240": [
+"GSK-2011 / GSK 3GK zone 40",
+"proj4js: scarto 0.5574 m"
+],
+"21241": [
+"GSK-2011 / GSK 3GK zone 41",
+"proj4js: scarto 0.5749 m"
+],
+"21242": [
+"GSK-2011 / GSK 3GK zone 42",
+"proj4js: scarto 0.5592 m"
+],
+"21243": [
+"GSK-2011 / GSK 3GK zone 43",
+"proj4js: scarto 0.5232 m"
+],
+"21244": [
+"GSK-2011 / GSK 3GK zone 44",
+"proj4js: scarto 0.5137 m"
+],
+"21245": [
+"GSK-2011 / GSK 3GK zone 45",
+"proj4js: scarto 0.5344 m"
+],
+"21246": [
+"GSK-2011 / GSK 3GK zone 46",
+"proj4js: scarto 0.5457 m"
+],
+"21247": [
+"GSK-2011 / GSK 3GK zone 47",
+"proj4js: scarto 0.5507 m"
+],
+"21248": [
+"GSK-2011 / GSK 3GK zone 48",
+"proj4js: scarto 0.5389 m"
+],
+"21249": [
+"GSK-2011 / GSK 3GK zone 49",
+"proj4js: scarto 0.5426 m"
+],
+"21250": [
+"GSK-2011 / GSK 3GK zone 50",
+"proj4js: scarto 0.5505 m"
+],
+"21251": [
+"GSK-2011 / GSK 3GK zone 51",
+"proj4js: scarto 0.5550 m"
+],
+"21252": [
+"GSK-2011 / GSK 3GK zone 52",
+"proj4js: scarto 0.5704 m"
+],
+"21253": [
+"GSK-2011 / GSK 3GK zone 53",
+"proj4js: scarto 0.5526 m"
+],
+"21254": [
+"GSK-2011 / GSK 3GK zone 54",
+"proj4js: scarto 0.5661 m"
+],
+"21255": [
+"GSK-2011 / GSK 3GK zone 55",
+"proj4js: scarto 0.5622 m"
+],
+"21256": [
+"GSK-2011 / GSK 3GK zone 56",
+"proj4js: scarto 0.5623 m"
+],
+"21257": [
+"GSK-2011 / GSK 3GK zone 57",
+"proj4js: scarto 0.5886 m"
+],
+"21258": [
+"GSK-2011 / GSK 3GK zone 58",
+"proj4js: scarto 0.5932 m"
+],
+"21259": [
+"GSK-2011 / GSK 3GK zone 59",
+"proj4js: scarto 0.6036 m"
+],
+"21260": [
+"GSK-2011 / GSK 3GK zone 60",
+"proj4js: scarto 0.6069 m"
+],
+"21261": [
+"GSK-2011 / GSK 3GK zone 61",
+"proj4js: scarto 0.6187 m"
+],
+"21262": [
+"GSK-2011 / GSK 3GK zone 62",
+"proj4js: scarto 0.5978 m"
+],
+"21263": [
+"GSK-2011 / GSK 3GK zone 63",
+"proj4js: scarto 0.5951 m"
+],
+"21264": [
+"GSK-2011 / GSK 3GK zone 64",
+"proj4js: scarto 0.5958 m"
+],
+"21307": [
+"GSK-2011 / GSK 3GK CM 21E",
+"proj4js: scarto 0.4920 m"
+],
+"21308": [
+"GSK-2011 / GSK 3GK CM 24E",
+"proj4js: scarto 0.4911 m"
+],
+"21309": [
+"GSK-2011 / GSK 3GK CM 27E",
+"proj4js: scarto 0.5645 m"
+],
+"21310": [
+"GSK-2011 / GSK 3GK CM 30E",
+"proj4js: scarto 0.5536 m"
+],
+"21311": [
+"GSK-2011 / GSK 3GK CM 33E",
+"proj4js: scarto 0.5468 m"
+],
+"21312": [
+"GSK-2011 / GSK 3GK CM 36E",
+"proj4js: scarto 0.5125 m"
+],
+"21313": [
+"GSK-2011 / GSK 3GK CM 39E",
+"proj4js: scarto 0.5037 m"
+],
+"21314": [
+"GSK-2011 / GSK 3GK CM 42E",
+"proj4js: scarto 0.5013 m"
+],
+"21315": [
+"GSK-2011 / GSK 3GK CM 45E",
+"proj4js: scarto 0.5536 m"
+],
+"21316": [
+"GSK-2011 / GSK 3GK CM 48E",
+"proj4js: scarto 0.5508 m"
+],
+"21317": [
+"GSK-2011 / GSK 3GK CM 51E",
+"proj4js: scarto 0.5578 m"
+],
+"21318": [
+"GSK-2011 / GSK 3GK CM 54E",
+"proj4js: scarto 0.5976 m"
+],
+"21319": [
+"GSK-2011 / GSK 3GK CM 57E",
+"proj4js: scarto 0.5999 m"
+],
+"21320": [
+"GSK-2011 / GSK 3GK CM 60E",
+"proj4js: scarto 0.5997 m"
+],
+"21321": [
+"GSK-2011 / GSK 3GK CM 63E",
+"proj4js: scarto 0.6017 m"
+],
+"21322": [
+"GSK-2011 / GSK 3GK CM 66E",
+"proj4js: scarto 0.6149 m"
+],
+"21323": [
+"GSK-2011 / GSK 3GK CM 69E",
+"proj4js: scarto 0.5975 m"
+],
+"21324": [
+"GSK-2011 / GSK 3GK CM 72E",
+"proj4js: scarto 0.5741 m"
+],
+"21325": [
+"GSK-2011 / GSK 3GK CM 75E",
+"proj4js: scarto 0.6035 m"
+],
+"21326": [
+"GSK-2011 / GSK 3GK CM 78E",
+"proj4js: scarto 0.6004 m"
+],
+"21327": [
+"GSK-2011 / GSK 3GK CM 81E",
+"proj4js: scarto 0.5966 m"
+],
+"21328": [
+"GSK-2011 / GSK 3GK CM 84E",
+"proj4js: scarto 0.5747 m"
+],
+"21329": [
+"GSK-2011 / GSK 3GK CM 87E",
+"proj4js: scarto 0.5704 m"
+],
+"21330": [
+"GSK-2011 / GSK 3GK CM 90E",
+"proj4js: scarto 0.5918 m"
+],
+"21331": [
+"GSK-2011 / GSK 3GK CM 93E",
+"proj4js: scarto 0.5951 m"
+],
+"21332": [
+"GSK-2011 / GSK 3GK CM 96E",
+"proj4js: scarto 0.5935 m"
+],
+"21333": [
+"GSK-2011 / GSK 3GK CM 99E",
+"proj4js: scarto 0.5916 m"
+],
+"21334": [
+"GSK-2011 / GSK 3GK CM 102E",
+"proj4js: scarto 0.5878 m"
+],
+"21335": [
+"GSK-2011 / GSK 3GK CM 105E",
+"proj4js: scarto 0.5852 m"
+],
+"21336": [
+"GSK-2011 / GSK 3GK CM 108E",
+"proj4js: scarto 0.5772 m"
+],
+"21337": [
+"GSK-2011 / GSK 3GK CM 111E",
+"proj4js: scarto 0.5691 m"
+],
+"21338": [
+"GSK-2011 / GSK 3GK CM 114E",
+"proj4js: scarto 0.5702 m"
+],
+"21339": [
+"GSK-2011 / GSK 3GK CM 117E",
+"proj4js: scarto 0.5595 m"
+],
+"21340": [
+"GSK-2011 / GSK 3GK CM 120E",
+"proj4js: scarto 0.5574 m"
+],
+"21341": [
+"GSK-2011 / GSK 3GK CM 123E",
+"proj4js: scarto 0.5749 m"
+],
+"21342": [
+"GSK-2011 / GSK 3GK CM 126E",
+"proj4js: scarto 0.5592 m"
+],
+"21343": [
+"GSK-2011 / GSK 3GK CM 129E",
+"proj4js: scarto 0.5232 m"
+],
+"21344": [
+"GSK-2011 / GSK 3GK CM 132E",
+"proj4js: scarto 0.5137 m"
+],
+"21345": [
+"GSK-2011 / GSK 3GK CM 135E",
+"proj4js: scarto 0.5344 m"
+],
+"21346": [
+"GSK-2011 / GSK 3GK CM 138E",
+"proj4js: scarto 0.5457 m"
+],
+"21347": [
+"GSK-2011 / GSK 3GK CM 141E",
+"proj4js: scarto 0.5507 m"
+],
+"21348": [
+"GSK-2011 / GSK 3GK CM 144E",
+"proj4js: scarto 0.5389 m"
+],
+"21349": [
+"GSK-2011 / GSK 3GK CM 147E",
+"proj4js: scarto 0.5426 m"
+],
+"21350": [
+"GSK-2011 / GSK 3GK CM 150E",
+"proj4js: scarto 0.5505 m"
+],
+"21351": [
+"GSK-2011 / GSK 3GK CM 153E",
+"proj4js: scarto 0.5550 m"
+],
+"21352": [
+"GSK-2011 / GSK 3GK CM 156E",
+"proj4js: scarto 0.5704 m"
+],
+"21353": [
+"GSK-2011 / GSK 3GK CM 159E",
+"proj4js: scarto 0.5526 m"
+],
+"21354": [
+"GSK-2011 / GSK 3GK CM 162E",
+"proj4js: scarto 0.5661 m"
+],
+"21355": [
+"GSK-2011 / GSK 3GK CM 165E",
+"proj4js: scarto 0.5622 m"
+],
+"21356": [
+"GSK-2011 / GSK 3GK CM 168E",
+"proj4js: scarto 0.5623 m"
+],
+"21357": [
+"GSK-2011 / GSK 3GK CM 171E",
+"proj4js: scarto 0.5886 m"
+],
+"21358": [
+"GSK-2011 / GSK 3GK CM 174E",
+"proj4js: scarto 0.5932 m"
+],
+"21359": [
+"GSK-2011 / GSK 3GK CM 177E",
+"proj4js: scarto 0.6036 m"
+],
+"21360": [
+"GSK-2011 / GSK 3GK CM 180E",
+"proj4js: scarto 0.6069 m"
+],
+"21361": [
+"GSK-2011 / GSK 3GK CM 177W",
+"proj4js: scarto 0.6187 m"
+],
+"21362": [
+"GSK-2011 / GSK 3GK CM 174W",
+"proj4js: scarto 0.5978 m"
+],
+"21363": [
+"GSK-2011 / GSK 3GK CM 171W",
+"proj4js: scarto 0.5951 m"
+],
+"21364": [
+"GSK-2011 / GSK 3GK CM 168W",
+"proj4js: scarto 0.5958 m"
+],
+"22275": [
+"Cape / Lo15",
+"proj4js: scarto 5070995.5150 m"
+],
+"22277": [
+"Cape / Lo17",
+"proj4js: scarto 6765095.4833 m"
+],
+"22279": [
+"Cape / Lo19",
+"proj4js: scarto 7001068.2717 m"
+],
+"22281": [
+"Cape / Lo21",
+"proj4js: scarto 6599733.7232 m"
+],
+"22283": [
+"Cape / Lo23",
+"proj4js: scarto 6586430.0871 m"
+],
+"22285": [
+"Cape / Lo25",
+"proj4js: scarto 6525462.8781 m"
+],
+"22287": [
+"Cape / Lo27",
+"proj4js: scarto 6279407.6076 m"
+],
+"22289": [
+"Cape / Lo29",
+"proj4js: scarto 6103203.5035 m"
+],
+"22291": [
+"Cape / Lo31",
+"proj4js: scarto 5930343.9733 m"
+],
+"22293": [
+"Cape / Lo33",
+"proj4js: scarto 6168668.3875 m"
+],
+"27200": [
+"NZGD49 / New Zealand Map Grid",
+"proj4rs: ProjectionNotFound"
+],
+"28191": [
+"Palestine 1923 / Palestine Grid",
+"proj4js: scarto 0.0018 m"
+],
+"32201": [
+"WGS 72 / UTM zone 1N",
+"proj4js: scarto 1.4413 m"
+],
+"32202": [
+"WGS 72 / UTM zone 2N",
+"proj4js: scarto 1.4413 m"
+],
+"32203": [
+"WGS 72 / UTM zone 3N",
+"proj4js: scarto 1.4413 m"
+],
+"32204": [
+"WGS 72 / UTM zone 4N",
+"proj4js: scarto 1.4413 m"
+],
+"32205": [
+"WGS 72 / UTM zone 5N",
+"proj4js: scarto 1.4413 m"
+],
+"32206": [
+"WGS 72 / UTM zone 6N",
+"proj4js: scarto 1.4413 m"
+],
+"32207": [
+"WGS 72 / UTM zone 7N",
+"proj4js: scarto 1.4413 m"
+],
+"32208": [
+"WGS 72 / UTM zone 8N",
+"proj4js: scarto 1.4413 m"
+],
+"32209": [
+"WGS 72 / UTM zone 9N",
+"proj4js: scarto 1.4413 m"
+],
+"32210": [
+"WGS 72 / UTM zone 10N",
+"proj4js: scarto 1.4413 m"
+],
+"32211": [
+"WGS 72 / UTM zone 11N",
+"proj4js: scarto 1.4413 m"
+],
+"32212": [
+"WGS 72 / UTM zone 12N",
+"proj4js: scarto 1.4413 m"
+],
+"32213": [
+"WGS 72 / UTM zone 13N",
+"proj4js: scarto 1.4413 m"
+],
+"32214": [
+"WGS 72 / UTM zone 14N",
+"proj4js: scarto 1.4413 m"
+],
+"32215": [
+"WGS 72 / UTM zone 15N",
+"proj4js: scarto 1.4413 m"
+],
+"32216": [
+"WGS 72 / UTM zone 16N",
+"proj4js: scarto 1.4413 m"
+],
+"32217": [
+"WGS 72 / UTM zone 17N",
+"proj4js: scarto 1.4413 m"
+],
+"32218": [
+"WGS 72 / UTM zone 18N",
+"proj4js: scarto 1.4413 m"
+],
+"32219": [
+"WGS 72 / UTM zone 19N",
+"proj4js: scarto 1.4413 m"
+],
+"32220": [
+"WGS 72 / UTM zone 20N",
+"proj4js: scarto 1.4413 m"
+],
+"32221": [
+"WGS 72 / UTM zone 21N",
+"proj4js: scarto 1.4413 m"
+],
+"32222": [
+"WGS 72 / UTM zone 22N",
+"proj4js: scarto 1.4413 m"
+],
+"32223": [
+"WGS 72 / UTM zone 23N",
+"proj4js: scarto 1.4413 m"
+],
+"32224": [
+"WGS 72 / UTM zone 24N",
+"proj4js: scarto 1.4413 m"
+],
+"32225": [
+"WGS 72 / UTM zone 25N",
+"proj4js: scarto 1.4413 m"
+],
+"32226": [
+"WGS 72 / UTM zone 26N",
+"proj4js: scarto 1.4413 m"
+],
+"32227": [
+"WGS 72 / UTM zone 27N",
+"proj4js: scarto 1.4413 m"
+],
+"32228": [
+"WGS 72 / UTM zone 28N",
+"proj4js: scarto 1.4413 m"
+],
+"32229": [
+"WGS 72 / UTM zone 29N",
+"proj4js: scarto 1.4413 m"
+],
+"32230": [
+"WGS 72 / UTM zone 30N",
+"proj4js: scarto 1.4413 m"
+],
+"32231": [
+"WGS 72 / UTM zone 31N",
+"proj4js: scarto 1.4413 m"
+],
+"32232": [
+"WGS 72 / UTM zone 32N",
+"proj4js: scarto 1.4413 m"
+],
+"32233": [
+"WGS 72 / UTM zone 33N",
+"proj4js: scarto 1.4413 m"
+],
+"32234": [
+"WGS 72 / UTM zone 34N",
+"proj4js: scarto 1.4413 m"
+],
+"32235": [
+"WGS 72 / UTM zone 35N",
+"proj4js: scarto 1.4413 m"
+],
+"32236": [
+"WGS 72 / UTM zone 36N",
+"proj4js: scarto 1.4413 m"
+],
+"32237": [
+"WGS 72 / UTM zone 37N",
+"proj4js: scarto 1.4413 m"
+],
+"32238": [
+"WGS 72 / UTM zone 38N",
+"proj4js: scarto 1.4413 m"
+],
+"32239": [
+"WGS 72 / UTM zone 39N",
+"proj4js: scarto 1.4413 m"
+],
+"32240": [
+"WGS 72 / UTM zone 40N",
+"proj4js: scarto 1.4413 m"
+],
+"32241": [
+"WGS 72 / UTM zone 41N",
+"proj4js: scarto 1.4413 m"
+],
+"32242": [
+"WGS 72 / UTM zone 42N",
+"proj4js: scarto 1.4413 m"
+],
+"32243": [
+"WGS 72 / UTM zone 43N",
+"proj4js: scarto 1.4413 m"
+],
+"32244": [
+"WGS 72 / UTM zone 44N",
+"proj4js: scarto 1.4413 m"
+],
+"32245": [
+"WGS 72 / UTM zone 45N",
+"proj4js: scarto 1.4413 m"
+],
+"32246": [
+"WGS 72 / UTM zone 46N",
+"proj4js: scarto 1.4413 m"
+],
+"32247": [
+"WGS 72 / UTM zone 47N",
+"proj4js: scarto 1.4413 m"
+],
+"32248": [
+"WGS 72 / UTM zone 48N",
+"proj4js: scarto 1.4413 m"
+],
+"32249": [
+"WGS 72 / UTM zone 49N",
+"proj4js: scarto 1.4413 m"
+],
+"32250": [
+"WGS 72 / UTM zone 50N",
+"proj4js: scarto 1.4413 m"
+],
+"32251": [
+"WGS 72 / UTM zone 51N",
+"proj4js: scarto 1.4413 m"
+],
+"32252": [
+"WGS 72 / UTM zone 52N",
+"proj4js: scarto 1.4413 m"
+],
+"32253": [
+"WGS 72 / UTM zone 53N",
+"proj4js: scarto 1.4413 m"
+],
+"32254": [
+"WGS 72 / UTM zone 54N",
+"proj4js: scarto 1.4413 m"
+],
+"32255": [
+"WGS 72 / UTM zone 55N",
+"proj4js: scarto 1.4413 m"
+],
+"32256": [
+"WGS 72 / UTM zone 56N",
+"proj4js: scarto 1.4413 m"
+],
+"32257": [
+"WGS 72 / UTM zone 57N",
+"proj4js: scarto 1.4413 m"
+],
+"32258": [
+"WGS 72 / UTM zone 58N",
+"proj4js: scarto 1.4413 m"
+],
+"32259": [
+"WGS 72 / UTM zone 59N",
+"proj4js: scarto 1.4413 m"
+],
+"32260": [
+"WGS 72 / UTM zone 60N",
+"proj4js: scarto 1.4413 m"
+],
+"32301": [
+"WGS 72 / UTM zone 1S",
+"proj4js: scarto 1.3746 m"
+],
+"32302": [
+"WGS 72 / UTM zone 2S",
+"proj4js: scarto 1.3746 m"
+],
+"32303": [
+"WGS 72 / UTM zone 3S",
+"proj4js: scarto 1.3746 m"
+],
+"32304": [
+"WGS 72 / UTM zone 4S",
+"proj4js: scarto 1.3746 m"
+],
+"32305": [
+"WGS 72 / UTM zone 5S",
+"proj4js: scarto 1.3746 m"
+],
+"32306": [
+"WGS 72 / UTM zone 6S",
+"proj4js: scarto 1.3746 m"
+],
+"32307": [
+"WGS 72 / UTM zone 7S",
+"proj4js: scarto 1.3746 m"
+],
+"32308": [
+"WGS 72 / UTM zone 8S",
+"proj4js: scarto 1.3746 m"
+],
+"32309": [
+"WGS 72 / UTM zone 9S",
+"proj4js: scarto 1.3746 m"
+],
+"32310": [
+"WGS 72 / UTM zone 10S",
+"proj4js: scarto 1.3746 m"
+],
+"32311": [
+"WGS 72 / UTM zone 11S",
+"proj4js: scarto 1.3746 m"
+],
+"32312": [
+"WGS 72 / UTM zone 12S",
+"proj4js: scarto 1.3746 m"
+],
+"32313": [
+"WGS 72 / UTM zone 13S",
+"proj4js: scarto 1.3746 m"
+],
+"32314": [
+"WGS 72 / UTM zone 14S",
+"proj4js: scarto 1.3746 m"
+],
+"32315": [
+"WGS 72 / UTM zone 15S",
+"proj4js: scarto 1.3746 m"
+],
+"32316": [
+"WGS 72 / UTM zone 16S",
+"proj4js: scarto 1.3746 m"
+],
+"32317": [
+"WGS 72 / UTM zone 17S",
+"proj4js: scarto 1.3746 m"
+],
+"32318": [
+"WGS 72 / UTM zone 18S",
+"proj4js: scarto 1.3746 m"
+],
+"32319": [
+"WGS 72 / UTM zone 19S",
+"proj4js: scarto 1.3746 m"
+],
+"32320": [
+"WGS 72 / UTM zone 20S",
+"proj4js: scarto 1.3746 m"
+],
+"32321": [
+"WGS 72 / UTM zone 21S",
+"proj4js: scarto 1.3746 m"
+],
+"32322": [
+"WGS 72 / UTM zone 22S",
+"proj4js: scarto 1.3746 m"
+],
+"32323": [
+"WGS 72 / UTM zone 23S",
+"proj4js: scarto 1.3746 m"
+],
+"32324": [
+"WGS 72 / UTM zone 24S",
+"proj4js: scarto 1.3746 m"
+],
+"32325": [
+"WGS 72 / UTM zone 25S",
+"proj4js: scarto 1.3746 m"
+],
+"32326": [
+"WGS 72 / UTM zone 26S",
+"proj4js: scarto 1.3746 m"
+],
+"32327": [
+"WGS 72 / UTM zone 27S",
+"proj4js: scarto 1.3746 m"
+],
+"32328": [
+"WGS 72 / UTM zone 28S",
+"proj4js: scarto 1.3746 m"
+],
+"32329": [
+"WGS 72 / UTM zone 29S",
+"proj4js: scarto 1.3746 m"
+],
+"32330": [
+"WGS 72 / UTM zone 30S",
+"proj4js: scarto 1.3746 m"
+],
+"32331": [
+"WGS 72 / UTM zone 31S",
+"proj4js: scarto 1.3746 m"
+],
+"32332": [
+"WGS 72 / UTM zone 32S",
+"proj4js: scarto 1.3746 m"
+],
+"32333": [
+"WGS 72 / UTM zone 33S",
+"proj4js: scarto 1.3746 m"
+],
+"32334": [
+"WGS 72 / UTM zone 34S",
+"proj4js: scarto 1.3746 m"
+],
+"32335": [
+"WGS 72 / UTM zone 35S",
+"proj4js: scarto 1.3746 m"
+],
+"32336": [
+"WGS 72 / UTM zone 36S",
+"proj4js: scarto 1.3746 m"
+],
+"32337": [
+"WGS 72 / UTM zone 37S",
+"proj4js: scarto 1.3746 m"
+],
+"32338": [
+"WGS 72 / UTM zone 38S",
+"proj4js: scarto 1.3746 m"
+],
+"32339": [
+"WGS 72 / UTM zone 39S",
+"proj4js: scarto 1.3746 m"
+],
+"32340": [
+"WGS 72 / UTM zone 40S",
+"proj4js: scarto 1.3746 m"
+],
+"32341": [
+"WGS 72 / UTM zone 41S",
+"proj4js: scarto 1.3746 m"
+],
+"32342": [
+"WGS 72 / UTM zone 42S",
+"proj4js: scarto 1.3746 m"
+],
+"32343": [
+"WGS 72 / UTM zone 43S",
+"proj4js: scarto 1.3746 m"
+],
+"32344": [
+"WGS 72 / UTM zone 44S",
+"proj4js: scarto 1.3746 m"
+],
+"32345": [
+"WGS 72 / UTM zone 45S",
+"proj4js: scarto 1.3746 m"
+],
+"32346": [
+"WGS 72 / UTM zone 46S",
+"proj4js: scarto 1.3746 m"
+],
+"32347": [
+"WGS 72 / UTM zone 47S",
+"proj4js: scarto 1.3746 m"
+],
+"32348": [
+"WGS 72 / UTM zone 48S",
+"proj4js: scarto 1.3746 m"
+],
+"32349": [
+"WGS 72 / UTM zone 49S",
+"proj4js: scarto 1.3746 m"
+],
+"32350": [
+"WGS 72 / UTM zone 50S",
+"proj4js: scarto 1.3746 m"
+],
+"32351": [
+"WGS 72 / UTM zone 51S",
+"proj4js: scarto 1.3746 m"
+],
+"32352": [
+"WGS 72 / UTM zone 52S",
+"proj4js: scarto 1.3746 m"
+],
+"32353": [
+"WGS 72 / UTM zone 53S",
+"proj4js: scarto 1.3746 m"
+],
+"32354": [
+"WGS 72 / UTM zone 54S",
+"proj4js: scarto 1.3746 m"
+],
+"32355": [
+"WGS 72 / UTM zone 55S",
+"proj4js: scarto 1.3746 m"
+],
+"32356": [
+"WGS 72 / UTM zone 56S",
+"proj4js: scarto 1.3746 m"
+],
+"32357": [
+"WGS 72 / UTM zone 57S",
+"proj4js: scarto 1.3746 m"
+],
+"32358": [
+"WGS 72 / UTM zone 58S",
+"proj4js: scarto 1.3746 m"
+],
+"32359": [
+"WGS 72 / UTM zone 59S",
+"proj4js: scarto 1.3746 m"
+],
+"32360": [
+"WGS 72 / UTM zone 60S",
+"proj4js: scarto 1.3746 m"
+],
+"32401": [
+"WGS 72BE / UTM zone 1N",
+"proj4js: scarto 1.4413 m"
+],
+"32402": [
+"WGS 72BE / UTM zone 2N",
+"proj4js: scarto 1.4413 m"
+],
+"32403": [
+"WGS 72BE / UTM zone 3N",
+"proj4js: scarto 1.4413 m"
+],
+"32404": [
+"WGS 72BE / UTM zone 4N",
+"proj4js: scarto 1.4413 m"
+],
+"32405": [
+"WGS 72BE / UTM zone 5N",
+"proj4js: scarto 1.4413 m"
+],
+"32406": [
+"WGS 72BE / UTM zone 6N",
+"proj4js: scarto 1.4413 m"
+],
+"32407": [
+"WGS 72BE / UTM zone 7N",
+"proj4js: scarto 1.4413 m"
+],
+"32408": [
+"WGS 72BE / UTM zone 8N",
+"proj4js: scarto 1.4413 m"
+],
+"32409": [
+"WGS 72BE / UTM zone 9N",
+"proj4js: scarto 1.4413 m"
+],
+"32410": [
+"WGS 72BE / UTM zone 10N",
+"proj4js: scarto 1.4413 m"
+],
+"32411": [
+"WGS 72BE / UTM zone 11N",
+"proj4js: scarto 1.4413 m"
+],
+"32412": [
+"WGS 72BE / UTM zone 12N",
+"proj4js: scarto 1.4413 m"
+],
+"32413": [
+"WGS 72BE / UTM zone 13N",
+"proj4js: scarto 1.4413 m"
+],
+"32414": [
+"WGS 72BE / UTM zone 14N",
+"proj4js: scarto 1.4413 m"
+],
+"32415": [
+"WGS 72BE / UTM zone 15N",
+"proj4js: scarto 1.4413 m"
+],
+"32416": [
+"WGS 72BE / UTM zone 16N",
+"proj4js: scarto 1.4413 m"
+],
+"32417": [
+"WGS 72BE / UTM zone 17N",
+"proj4js: scarto 1.4413 m"
+],
+"32418": [
+"WGS 72BE / UTM zone 18N",
+"proj4js: scarto 1.4413 m"
+],
+"32419": [
+"WGS 72BE / UTM zone 19N",
+"proj4js: scarto 1.4413 m"
+],
+"32420": [
+"WGS 72BE / UTM zone 20N",
+"proj4js: scarto 1.4413 m"
+],
+"32421": [
+"WGS 72BE / UTM zone 21N",
+"proj4js: scarto 1.4413 m"
+],
+"32422": [
+"WGS 72BE / UTM zone 22N",
+"proj4js: scarto 1.4413 m"
+],
+"32423": [
+"WGS 72BE / UTM zone 23N",
+"proj4js: scarto 1.4413 m"
+],
+"32424": [
+"WGS 72BE / UTM zone 24N",
+"proj4js: scarto 1.4413 m"
+],
+"32425": [
+"WGS 72BE / UTM zone 25N",
+"proj4js: scarto 1.4413 m"
+],
+"32426": [
+"WGS 72BE / UTM zone 26N",
+"proj4js: scarto 1.4413 m"
+],
+"32427": [
+"WGS 72BE / UTM zone 27N",
+"proj4js: scarto 1.4413 m"
+],
+"32428": [
+"WGS 72BE / UTM zone 28N",
+"proj4js: scarto 1.4413 m"
+],
+"32429": [
+"WGS 72BE / UTM zone 29N",
+"proj4js: scarto 1.4413 m"
+],
+"32430": [
+"WGS 72BE / UTM zone 30N",
+"proj4js: scarto 1.4413 m"
+],
+"32431": [
+"WGS 72BE / UTM zone 31N",
+"proj4js: scarto 1.4413 m"
+],
+"32432": [
+"WGS 72BE / UTM zone 32N",
+"proj4js: scarto 1.4413 m"
+],
+"32433": [
+"WGS 72BE / UTM zone 33N",
+"proj4js: scarto 1.4413 m"
+],
+"32434": [
+"WGS 72BE / UTM zone 34N",
+"proj4js: scarto 1.4413 m"
+],
+"32435": [
+"WGS 72BE / UTM zone 35N",
+"proj4js: scarto 1.4413 m"
+],
+"32436": [
+"WGS 72BE / UTM zone 36N",
+"proj4js: scarto 1.4413 m"
+],
+"32437": [
+"WGS 72BE / UTM zone 37N",
+"proj4js: scarto 1.4413 m"
+],
+"32438": [
+"WGS 72BE / UTM zone 38N",
+"proj4js: scarto 1.4413 m"
+],
+"32439": [
+"WGS 72BE / UTM zone 39N",
+"proj4js: scarto 1.4413 m"
+],
+"32440": [
+"WGS 72BE / UTM zone 40N",
+"proj4js: scarto 1.4413 m"
+],
+"32441": [
+"WGS 72BE / UTM zone 41N",
+"proj4js: scarto 1.4413 m"
+],
+"32442": [
+"WGS 72BE / UTM zone 42N",
+"proj4js: scarto 1.4413 m"
+],
+"32443": [
+"WGS 72BE / UTM zone 43N",
+"proj4js: scarto 1.4413 m"
+],
+"32444": [
+"WGS 72BE / UTM zone 44N",
+"proj4js: scarto 1.4413 m"
+],
+"32445": [
+"WGS 72BE / UTM zone 45N",
+"proj4js: scarto 1.4413 m"
+],
+"32446": [
+"WGS 72BE / UTM zone 46N",
+"proj4js: scarto 1.4413 m"
+],
+"32447": [
+"WGS 72BE / UTM zone 47N",
+"proj4js: scarto 1.4413 m"
+],
+"32448": [
+"WGS 72BE / UTM zone 48N",
+"proj4js: scarto 1.4413 m"
+],
+"32449": [
+"WGS 72BE / UTM zone 49N",
+"proj4js: scarto 1.4413 m"
+],
+"32450": [
+"WGS 72BE / UTM zone 50N",
+"proj4js: scarto 1.4413 m"
+],
+"32451": [
+"WGS 72BE / UTM zone 51N",
+"proj4js: scarto 1.4413 m"
+],
+"32452": [
+"WGS 72BE / UTM zone 52N",
+"proj4js: scarto 1.4413 m"
+],
+"32453": [
+"WGS 72BE / UTM zone 53N",
+"proj4js: scarto 1.4413 m"
+],
+"32454": [
+"WGS 72BE / UTM zone 54N",
+"proj4js: scarto 1.4413 m"
+],
+"32455": [
+"WGS 72BE / UTM zone 55N",
+"proj4js: scarto 1.4413 m"
+],
+"32456": [
+"WGS 72BE / UTM zone 56N",
+"proj4js: scarto 1.4413 m"
+],
+"32457": [
+"WGS 72BE / UTM zone 57N",
+"proj4js: scarto 1.4413 m"
+],
+"32458": [
+"WGS 72BE / UTM zone 58N",
+"proj4js: scarto 1.4413 m"
+],
+"32459": [
+"WGS 72BE / UTM zone 59N",
+"proj4js: scarto 1.4413 m"
+],
+"32460": [
+"WGS 72BE / UTM zone 60N",
+"proj4js: scarto 1.4413 m"
+],
+"32501": [
+"WGS 72BE / UTM zone 1S",
+"proj4js: scarto 1.3746 m"
+],
+"32502": [
+"WGS 72BE / UTM zone 2S",
+"proj4js: scarto 1.3746 m"
+],
+"32503": [
+"WGS 72BE / UTM zone 3S",
+"proj4js: scarto 1.3746 m"
+],
+"32504": [
+"WGS 72BE / UTM zone 4S",
+"proj4js: scarto 1.3746 m"
+],
+"32505": [
+"WGS 72BE / UTM zone 5S",
+"proj4js: scarto 1.3746 m"
+],
+"32506": [
+"WGS 72BE / UTM zone 6S",
+"proj4js: scarto 1.3746 m"
+],
+"32507": [
+"WGS 72BE / UTM zone 7S",
+"proj4js: scarto 1.3746 m"
+],
+"32508": [
+"WGS 72BE / UTM zone 8S",
+"proj4js: scarto 1.3746 m"
+],
+"32509": [
+"WGS 72BE / UTM zone 9S",
+"proj4js: scarto 1.3746 m"
+],
+"32510": [
+"WGS 72BE / UTM zone 10S",
+"proj4js: scarto 1.3746 m"
+],
+"32511": [
+"WGS 72BE / UTM zone 11S",
+"proj4js: scarto 1.3746 m"
+],
+"32512": [
+"WGS 72BE / UTM zone 12S",
+"proj4js: scarto 1.3746 m"
+],
+"32513": [
+"WGS 72BE / UTM zone 13S",
+"proj4js: scarto 1.3746 m"
+],
+"32514": [
+"WGS 72BE / UTM zone 14S",
+"proj4js: scarto 1.3746 m"
+],
+"32515": [
+"WGS 72BE / UTM zone 15S",
+"proj4js: scarto 1.3746 m"
+],
+"32516": [
+"WGS 72BE / UTM zone 16S",
+"proj4js: scarto 1.3746 m"
+],
+"32517": [
+"WGS 72BE / UTM zone 17S",
+"proj4js: scarto 1.3746 m"
+],
+"32518": [
+"WGS 72BE / UTM zone 18S",
+"proj4js: scarto 1.3746 m"
+],
+"32519": [
+"WGS 72BE / UTM zone 19S",
+"proj4js: scarto 1.3746 m"
+],
+"32520": [
+"WGS 72BE / UTM zone 20S",
+"proj4js: scarto 1.3746 m"
+],
+"32521": [
+"WGS 72BE / UTM zone 21S",
+"proj4js: scarto 1.3746 m"
+],
+"32522": [
+"WGS 72BE / UTM zone 22S",
+"proj4js: scarto 1.3746 m"
+],
+"32523": [
+"WGS 72BE / UTM zone 23S",
+"proj4js: scarto 1.3746 m"
+],
+"32524": [
+"WGS 72BE / UTM zone 24S",
+"proj4js: scarto 1.3746 m"
+],
+"32525": [
+"WGS 72BE / UTM zone 25S",
+"proj4js: scarto 1.3746 m"
+],
+"32526": [
+"WGS 72BE / UTM zone 26S",
+"proj4js: scarto 1.3746 m"
+],
+"32527": [
+"WGS 72BE / UTM zone 27S",
+"proj4js: scarto 1.3746 m"
+],
+"32528": [
+"WGS 72BE / UTM zone 28S",
+"proj4js: scarto 1.3746 m"
+],
+"32529": [
+"WGS 72BE / UTM zone 29S",
+"proj4js: scarto 1.3746 m"
+],
+"32530": [
+"WGS 72BE / UTM zone 30S",
+"proj4js: scarto 1.3746 m"
+],
+"32531": [
+"WGS 72BE / UTM zone 31S",
+"proj4js: scarto 1.3746 m"
+],
+"32532": [
+"WGS 72BE / UTM zone 32S",
+"proj4js: scarto 1.3746 m"
+],
+"32533": [
+"WGS 72BE / UTM zone 33S",
+"proj4js: scarto 1.3746 m"
+],
+"32534": [
+"WGS 72BE / UTM zone 34S",
+"proj4js: scarto 1.3746 m"
+],
+"32535": [
+"WGS 72BE / UTM zone 35S",
+"proj4js: scarto 1.3746 m"
+],
+"32536": [
+"WGS 72BE / UTM zone 36S",
+"proj4js: scarto 1.3746 m"
+],
+"32537": [
+"WGS 72BE / UTM zone 37S",
+"proj4js: scarto 1.3746 m"
+],
+"32538": [
+"WGS 72BE / UTM zone 38S",
+"proj4js: scarto 1.3746 m"
+],
+"32539": [
+"WGS 72BE / UTM zone 39S",
+"proj4js: scarto 1.3746 m"
+],
+"32540": [
+"WGS 72BE / UTM zone 40S",
+"proj4js: scarto 1.3746 m"
+],
+"32541": [
+"WGS 72BE / UTM zone 41S",
+"proj4js: scarto 1.3746 m"
+],
+"32542": [
+"WGS 72BE / UTM zone 42S",
+"proj4js: scarto 1.3746 m"
+],
+"32543": [
+"WGS 72BE / UTM zone 43S",
+"proj4js: scarto 1.3746 m"
+],
+"32544": [
+"WGS 72BE / UTM zone 44S",
+"proj4js: scarto 1.3746 m"
+],
+"32545": [
+"WGS 72BE / UTM zone 45S",
+"proj4js: scarto 1.3746 m"
+],
+"32546": [
+"WGS 72BE / UTM zone 46S",
+"proj4js: scarto 1.3746 m"
+],
+"32547": [
+"WGS 72BE / UTM zone 47S",
+"proj4js: scarto 1.3746 m"
+],
+"32548": [
+"WGS 72BE / UTM zone 48S",
+"proj4js: scarto 1.3746 m"
+],
+"32549": [
+"WGS 72BE / UTM zone 49S",
+"proj4js: scarto 1.3746 m"
+],
+"32550": [
+"WGS 72BE / UTM zone 50S",
+"proj4js: scarto 1.3746 m"
+],
+"32551": [
+"WGS 72BE / UTM zone 51S",
+"proj4js: scarto 1.3746 m"
+],
+"32552": [
+"WGS 72BE / UTM zone 52S",
+"proj4js: scarto 1.3746 m"
+],
+"32553": [
+"WGS 72BE / UTM zone 53S",
+"proj4js: scarto 1.3746 m"
+],
+"32554": [
+"WGS 72BE / UTM zone 54S",
+"proj4js: scarto 1.3746 m"
+],
+"32555": [
+"WGS 72BE / UTM zone 55S",
+"proj4js: scarto 1.3746 m"
+],
+"32556": [
+"WGS 72BE / UTM zone 56S",
+"proj4js: scarto 1.3746 m"
+],
+"32557": [
+"WGS 72BE / UTM zone 57S",
+"proj4js: scarto 1.3746 m"
+],
+"32558": [
+"WGS 72BE / UTM zone 58S",
+"proj4js: scarto 1.3746 m"
+],
+"32559": [
+"WGS 72BE / UTM zone 59S",
+"proj4js: scarto 1.3746 m"
+],
+"32560": [
+"WGS 72BE / UTM zone 60S",
+"proj4js: scarto 1.3746 m"
+]
+}

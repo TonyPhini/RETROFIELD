@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-mail"
+description = "Enables the mail command without any pre-configured scope."
+commands.allow = ["mail"]
+
+[[permission]]
+identifier = "deny-mail"
+description = "Denies the mail command without any pre-configured scope."
+commands.deny = ["mail"]

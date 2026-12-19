@@ -1,0 +1,789 @@
+/* RETROFIELD: veste grafica 1-bit stile Khimaira — bianco/nero, rosso #e3001b,
+   font pixel Jersey 10 e VT323, bordi 2 px e ombre nette, leggibile sotto il sole. */
+
+@font-face {
+  font-family: 'Jersey 10';
+  src: url('./fonts/Jersey10.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'VT323';
+  src: url('./fonts/VT323.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --nero: #000000;
+  --bianco: #ffffff;
+  --rosso: #e3001b;
+  --grigio: #eeeeee;
+  --tenue: #555555;
+
+  --bg: var(--bianco);
+  --surface: var(--grigio);
+  --text: var(--nero);
+  --muted: var(--tenue);
+  --line: var(--nero);
+  --brand: var(--nero);
+  --brand-ink: var(--bianco);
+  --accent: var(--rosso);
+  --danger: var(--rosso);
+
+  --shadow: 3px 3px 0 var(--nero);
+  --shadow-sm: 2px 2px 0 var(--nero);
+  --radius: 0px;
+  --btn-radius: 4px;
+
+  --font-title: 'Jersey 10', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-data: 'VT323', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Trama a puntini 1-bit (4×4 px, due quadrati 2×2 neri al 28%) come DitherBackground1Bit. */
+  --trama: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='4'%3E%3Crect width='2' height='2' fill='%23000' fill-opacity='.28'/%3E%3Crect x='2' y='2' width='2' height='2' fill='%23000' fill-opacity='.28'/%3E%3C/svg%3E");
+  /* Cinque righe orizzontali 2 px stile primo Macintosh (5×2 px + 4×2 px = 18 px). */
+  --righe: repeating-linear-gradient(to bottom, #000 0 2px, transparent 2px 4px);
+
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  color-scheme: light;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  font: 20px/1.25 var(--font-data);
+  -webkit-tap-highlight-color: transparent;
+}
+
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+button:disabled { opacity: 0.42; cursor: default; }
+
+.ic { width: 22px; height: 22px; flex: none; }
+.muted { color: var(--muted); }
+
+#app { position: fixed; inset: 0; display: flex; flex-direction: column; background: var(--bg); }
+#map { flex: 1; }
+
+/* --- barra in alto (TitleBar1Bit stile primo Macintosh) -------------------------------------- */
+.topbar {
+  position: relative;
+  display: flex; align-items: center; gap: 8px;
+  padding: calc(8px + var(--safe-top)) 10px 8px;
+  background: var(--bianco); color: var(--nero);
+  border-bottom: 2px solid var(--nero);
+  z-index: 3;
+}
+.topbar::before {
+  content: '';
+  position: absolute;
+  left: 10px; right: 10px;
+  top: calc(50% + var(--safe-top) / 2);
+  height: 18px;
+  transform: translateY(-50%);
+  background-image: var(--righe);
+  background-size: 4px 18px;
+  background-repeat: repeat-x;
+  pointer-events: none;
+  z-index: 0;
+}
+.topbar > * { position: relative; z-index: 1; }
+.topbar .title {
+  flex: 0 1 auto;
+  margin: 0 auto;
+  min-width: 0;
+  max-width: calc(100% - 112px);
+  padding: 2px 12px;
+  background: var(--bianco);
+  text-align: center;
+}
+.topbar #title {
+  font-family: var(--font-title);
+  font-size: 25px;
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.topbar #subtitle {
+  font-family: var(--font-data);
+  font-size: 16px;
+  line-height: 1.05;
+  color: var(--tenue);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.icon-btn {
+  position: relative; display: grid; place-items: center;
+  width: 42px; height: 42px;
+  border: 2px solid var(--nero);
+  border-radius: var(--btn-radius);
+  background: var(--bianco);
+  color: var(--nero);
+  box-shadow: var(--shadow-sm);
+}
+.icon-btn:active, .icon-btn.pressed {
+  background: var(--nero);
+  color: var(--bianco);
+  box-shadow: none;
+  transform: translate(2px, 2px);
+}
+.badge {
+  position: absolute; top: -6px; right: -6px;
+  min-width: 20px; height: 20px; padding: 0 4px;
+  border: 2px solid var(--nero);
+  border-radius: 0;
+  background: var(--rosso); color: var(--bianco);
+  font-family: var(--font-title); font-size: 15px; font-weight: 400; line-height: 16px;
+}
+.sync.spinning .ic { animation: spin 1s steps(8) infinite; }
+@keyframes spin { to { transform: rotate(-360deg); } }
+
+/* --- barra in basso (tasti 1-bit Button1BitStyle) ------------------------------------------- */
+.bottombar {
+  display: flex; justify-content: space-around; gap: 8px;
+  padding: 8px 10px calc(10px + var(--safe-bottom));
+  background: var(--bianco); border-top: 2px solid var(--nero);
+  z-index: 3;
+}
+.bottombar[hidden], .bottombar button[hidden] { display: none; }
+/* Android: MainActivity applica i margini di sistema (WindowInsets) sulla vista radice. */
+.bottombar button {
+  flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+  min-height: 54px; padding: 4px 6px;
+  border: 2px solid var(--nero); border-radius: var(--btn-radius);
+  background: var(--bianco); color: var(--nero);
+  box-shadow: var(--shadow-sm);
+  font-family: var(--font-title); font-size: 18px; font-weight: 400;
+  letter-spacing: 0.02em; line-height: 1.05;
+}
+.bottombar button.primary { background: var(--nero); color: var(--bianco); }
+.bottombar button.on { background: var(--nero); color: var(--bianco); box-shadow: 2px 2px 0 var(--rosso); }
+.bottombar button.on .ic { color: var(--rosso); }
+.bottombar.draw { flex-direction: column; gap: 8px; }
+.draw-info {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  padding: 2px 4px; font-family: var(--font-data); font-size: 19px;
+}
+.draw-info b { font-family: var(--font-title); font-size: 21px; font-weight: 400; }
+.draw-buttons { display: flex; gap: 8px; }
+/* Annulla lontano da «Qui»/«Misura» e più leggero: non si tocca per sbaglio. */
+.draw-buttons #d-cancel { flex: 0.8; margin-right: 4px; background: var(--grigio); color: var(--tenue); }
+.draw-buttons button b { font-family: var(--font-title); font-size: 19px; font-weight: 400; }
+
+/* --- mirino centrale 1-bit (come centerLiDARReticleOverlay di Khimaira) --------------------- */
+#crosshair {
+  position: absolute; left: 50%; top: 50%; width: 0; height: 0; z-index: 2; pointer-events: none;
+}
+#crosshair span {
+  position: absolute; left: -14px; top: -14px; width: 28px; height: 28px;
+}
+#crosshair span::before {
+  content: '';
+  position: absolute; inset: 0;
+  background:
+    linear-gradient(#fff, #fff) center / 28px 2px no-repeat,
+    linear-gradient(#fff, #fff) center / 2px 28px no-repeat;
+  filter: drop-shadow(1px 1px 0 #000);
+}
+#crosshair span::after {
+  content: '';
+  position: absolute; left: 50%; top: 50%;
+  width: 14px; height: 14px;
+  margin: -7px 0 0 -7px;
+  border: 2px solid var(--rosso);
+  box-shadow: 1px 1px 0 #000;
+}
+#crosshair[hidden] { display: none; }
+
+/* --- HUD chip telemetria 1-bit (HUDChip1Bit) ------------------------------------------------ */
+.chip {
+  position: absolute; top: calc(74px + var(--safe-top)); right: 10px; z-index: 2;
+  padding: 5px 10px; border-radius: 0;
+  border: 2px solid var(--nero);
+  font-family: var(--font-data); font-size: 19px; font-weight: 400; line-height: 1.1;
+  background: rgba(255, 255, 255, 0.94); color: var(--nero);
+  box-shadow: var(--shadow-sm);
+}
+.chip.good { background: var(--nero); color: var(--bianco); }
+.chip.fair { background: var(--grigio); color: var(--nero); }
+.chip.poor { background: var(--rosso); color: var(--bianco); }
+.chip[hidden] { display: none; }
+
+/* --- pannello dal basso (WindowBox1Bit + DitherBackground1Bit) ------------------------------ */
+#scrim {
+  position: fixed; inset: 0; z-index: 4;
+  background-color: rgba(255, 255, 255, 0.32);
+  background-image: var(--trama);
+  background-size: 4px 4px;
+}
+#scrim[hidden] { display: none; }
+.sheet {
+  --sheet-pad-b: calc(16px + var(--safe-bottom));
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 5;
+  max-height: 82vh; overflow: auto; overscroll-behavior: contain;
+  padding: 0 16px var(--sheet-pad-b);
+  background: var(--bianco);
+  border-top: 2px solid var(--nero);
+  border-left: 2px solid var(--nero);
+  border-right: 2px solid var(--nero);
+  border-radius: 0;
+  box-shadow: 0 -4px 0 rgba(0, 0, 0, 0.14);
+}
+.sheet.full {
+  --sheet-pad-b: 16px;
+  top: calc(66px + var(--safe-top));
+  left: 8px; right: 8px; bottom: max(8px, var(--safe-bottom));
+  max-height: none;
+  padding-bottom: var(--sheet-pad-b);
+  border: 2px solid var(--nero);
+  box-shadow: var(--shadow);
+}
+.sheet[hidden] { display: none; }
+@media (min-width: 720px) {
+  .sheet {
+    --sheet-pad-b: 16px;
+    left: auto; right: 16px; bottom: 16px; width: 430px;
+    border: 2px solid var(--nero); border-radius: 0;
+    box-shadow: var(--shadow);
+    max-height: calc(100vh - 110px);
+  }
+  .sheet.full { left: auto; right: 16px; bottom: 16px; top: calc(74px + var(--safe-top)); }
+}
+/* Barra superiore a righe orizzontali Macintosh su ogni finestra/sheet. */
+.grip {
+  position: sticky; top: 0; z-index: 2;
+  width: auto; height: 26px;
+  margin: 0 -16px 12px;
+  border-radius: 0;
+  border-bottom: 2px solid var(--nero);
+  background-color: var(--bianco);
+  background-image: var(--righe);
+  background-repeat: repeat-x;
+  background-position: center;
+  background-size: 4px 18px;
+}
+.sheet-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.sheet h2 {
+  margin: 0 0 12px;
+  font-family: var(--font-title); font-size: 28px; font-weight: 400;
+  line-height: 1.05; letter-spacing: 0.02em;
+}
+.sheet h3, h3.group {
+  margin: 20px 0 10px;
+  padding-bottom: 2px;
+  border-bottom: 2px solid var(--nero);
+  font-family: var(--font-title); font-size: 21px; font-weight: 400;
+  text-transform: uppercase; letter-spacing: 0.04em; color: var(--nero);
+}
+.eyebrow {
+  font-family: var(--font-title); font-size: 16px; font-weight: 400;
+  text-transform: uppercase; letter-spacing: 0.05em; color: var(--tenue);
+}
+
+/* --- elenchi e schede (sessionCard 1-bit) --------------------------------------------------- */
+.list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.list button, .list label {
+  width: 100%; display: flex; align-items: center; gap: 12px; text-align: left;
+  min-height: 50px; padding: 10px 12px;
+  border: 2px solid var(--nero); border-radius: 0;
+  background: var(--bianco);
+  box-shadow: var(--shadow-sm);
+}
+.list button span, .list label span { flex: 1; min-width: 0; }
+.list button b, .list label b {
+  font-family: var(--font-title); font-size: 21px; font-weight: 400; letter-spacing: 0.02em;
+}
+.list small { color: var(--tenue); font-size: 17px; }
+.list.cards button { flex-direction: column; align-items: flex-start; gap: 2px; }
+.list.cards li.active > button {
+  border-color: var(--nero);
+  box-shadow: inset 6px 0 0 var(--rosso), var(--shadow-sm);
+  background: var(--grigio);
+}
+.row-actions { display: flex; flex-wrap: wrap; gap: 14px; padding: 6px 6px 2px; }
+.card {
+  padding: 10px 12px;
+  border: 2px solid var(--nero);
+  border-radius: 0;
+  background: var(--grigio);
+  box-shadow: var(--shadow-sm);
+}
+.list .link, .link {
+  width: auto; min-height: 0; padding: 4px 2px; border: 0; border-radius: 0; box-shadow: none;
+  background: none; color: var(--nero);
+  font-family: var(--font-title); font-size: 19px; font-weight: 400;
+  letter-spacing: 0.02em;
+  text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 2px;
+}
+.list .link.danger, .link.danger { color: var(--rosso); }
+.list .link.warn, .link.warn { color: var(--rosso); }
+
+/* --- moduli --------------------------------------------------------------------------------- */
+.field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 14px; }
+.field label {
+  display: flex; justify-content: space-between; align-items: baseline;
+  font-family: var(--font-title); font-size: 20px; font-weight: 400;
+  letter-spacing: 0.02em;
+}
+.field label small { font-family: var(--font-data); font-size: 16px; text-transform: none; color: var(--tenue); }
+.field input, .field select, .field textarea {
+  width: 100%; min-height: 46px; padding: 8px 10px;
+  border: 2px solid var(--nero); border-radius: 0;
+  background: var(--bianco);
+  font-family: var(--font-data); font-size: 20px;
+}
+.field input:focus, .field select:focus, .field textarea:focus {
+  outline: 2px solid var(--rosso); outline-offset: 1px;
+}
+.photo { display: flex; flex-direction: column; gap: 8px; }
+.photo-btns { display: flex; gap: 8px; }
+.photo-btns .btn { flex: 1; }
+.thumb {
+  display: grid; place-items: center; min-height: 80px; border-radius: 0;
+  background: var(--grigio); border: 2px dashed var(--nero);
+  color: var(--tenue); font-size: 18px; overflow: hidden;
+}
+.thumb img { width: 100%; max-height: 260px; object-fit: cover; }
+
+.actions {
+  position: sticky; bottom: calc(-1 * var(--sheet-pad-b, 16px)); display: flex; gap: 8px;
+  margin: 12px -16px 0; padding: 12px 16px max(12px, var(--safe-bottom));
+  background: var(--bianco); border-top: 2px solid var(--nero);
+}
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 46px; padding: 0 14px;
+  border: 2px solid var(--nero); border-radius: var(--btn-radius);
+  background: var(--bianco); color: var(--nero);
+  box-shadow: var(--shadow-sm);
+  font-family: var(--font-title); font-size: 21px; font-weight: 400;
+  letter-spacing: 0.02em; line-height: 1.05;
+}
+.actions .btn { flex: 1 1 auto; padding: 0 12px; }
+.actions .btn.primary { flex: 2 1 auto; }
+.actions .btn.icon-only { flex: none; width: 46px; padding: 0; }
+.btn.primary { background: var(--nero); border-color: var(--nero); color: var(--bianco); }
+.btn.danger { background: var(--rosso); border-color: var(--nero); color: var(--bianco); }
+.btn.wide { width: 100%; margin-top: 10px; }
+
+details.settings { margin-top: 20px; }
+details.settings summary {
+  padding: 8px 0; border-bottom: 2px solid var(--nero);
+  font-family: var(--font-title); font-size: 21px; font-weight: 400;
+  color: var(--nero); cursor: pointer;
+}
+
+.conflicts li {
+  display: flex; flex-direction: column; gap: 6px; padding: 10px 12px;
+  border: 2px solid var(--nero); border-radius: 0; box-shadow: var(--shadow-sm);
+}
+.conflicts span { font-size: 18px; color: var(--tenue); }
+.vs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.vs div {
+  padding: 6px 8px; border: 1px solid var(--nero); border-radius: 0;
+  background: var(--grigio); font-size: 18px; word-break: break-word;
+}
+.vs small { display: block; font-family: var(--font-title); font-size: 15px; text-transform: uppercase; color: var(--tenue); }
+
+/* --- toast 1-bit ---------------------------------------------------------------------------- */
+#toast {
+  position: fixed; left: 14px; right: 14px; bottom: calc(92px + var(--safe-bottom)); z-index: 60;
+  width: fit-content; max-width: calc(100vw - 28px); margin: 0 auto; padding: 8px 14px;
+  border: 2px solid var(--nero); border-radius: 0;
+  background: var(--nero); color: var(--bianco);
+  font-family: var(--font-data); font-size: 19px; line-height: 1.15;
+  box-shadow: 3px 3px 0 var(--rosso);
+}
+#toast[hidden] { display: none; }
+
+/* --- controlli MapLibre in stile 1-bit ------------------------------------------------------ */
+.maplibregl-ctrl-bottom-left { margin-bottom: 6px; }
+.maplibregl-ctrl-group {
+  border-radius: 0 !important;
+  border: 2px solid var(--nero) !important;
+  box-shadow: var(--shadow-sm) !important;
+  background: var(--bianco) !important;
+  overflow: hidden;
+}
+.maplibregl-ctrl-group button + button { border-top: 2px solid var(--nero) !important; }
+.maplibregl-ctrl-scale {
+  border: 2px solid var(--nero) !important;
+  border-top: 0 !important;
+  background: rgba(255, 255, 255, 0.92) !important;
+  color: var(--nero) !important;
+  font-family: var(--font-data) !important;
+  font-size: 15px !important;
+  line-height: 1.1 !important;
+  padding: 0 5px !important;
+}
+.maplibregl-ctrl-attrib {
+  border-radius: 0 !important;
+  border: 2px solid var(--nero) !important;
+  background: rgba(255, 255, 255, 0.92) !important;
+  font-family: var(--font-data) !important;
+  font-size: 15px !important;
+}
+/* Attribuzione delle mappe: chiusa, con il pulsante «i» da 44 px. */
+.maplibregl-ctrl-attrib-button {
+  width: 42px !important; height: 42px !important; border-radius: 0 !important;
+  background-color: var(--bianco) !important;
+  background-position: center !important; background-repeat: no-repeat !important; background-size: 22px 22px !important;
+}
+
+.warn { color: var(--rosso); }
+
+.list.toggles label span small { display: block; margin-top: 2px; }
+label.check { display: flex; align-items: center; gap: 10px; margin: 6px 0 14px; font-size: 19px; }
+.range { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.btn.wide + .btn.wide, .btn.wide + label.btn.wide { margin-top: 8px; }
+
+.bottombar .draw-coords, .draw-coords {
+  flex: none;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 1px;
+  min-height: 44px;
+  margin: 0 2px; padding: 6px 10px;
+  border: 2px solid var(--nero); border-radius: 0;
+  background: var(--grigio); color: var(--nero);
+  font: 400 20px/1.15 var(--font-data); text-transform: none; letter-spacing: 0; text-align: left;
+  box-shadow: var(--shadow-sm);
+}
+.draw-coords small { font: 400 15px/1.1 var(--font-title); text-transform: uppercase; color: var(--tenue); }
+.coords { margin: -6px 0 12px; font: 400 20px/1.2 var(--font-data); }
+.coords small { display: block; font: 400 15px/1.1 var(--font-title); text-transform: uppercase; color: var(--tenue); }
+
+/* --- finestra di conferma o richiesta testo (WindowBox1Bit) --------------------------------- */
+.dialog-scrim {
+  position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 16px;
+  background-color: rgba(255, 255, 255, 0.55);
+  background-image: var(--trama);
+  background-size: 4px 4px;
+}
+.dialog {
+  width: min(100%, 380px); padding: 0 16px 16px;
+  border: 2px solid var(--nero); border-radius: 0;
+  background: var(--bianco); box-shadow: var(--shadow);
+}
+.dialog::before {
+  content: '';
+  display: block; height: 24px; margin: 0 -16px 14px;
+  border-bottom: 2px solid var(--nero);
+  background: var(--bianco) var(--righe) repeat-x center / 4px 18px;
+}
+.dialog p { margin: 0 0 12px; font-size: 20px; }
+.dialog input {
+  width: 100%; min-height: 46px; padding: 8px 10px; margin-bottom: 12px;
+  border: 2px solid var(--nero); border-radius: 0; background: var(--bianco);
+  font-family: var(--font-data); font-size: 20px;
+}
+.dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+/* --- valori del ricevitore GNSS ------------------------------------------------------------- */
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 0 0 12px; font-size: 19px; }
+.kv dt { font-family: var(--font-title); font-size: 18px; color: var(--tenue); }
+.kv dd { margin: 0; font-variant-numeric: tabular-nums; }
+#gps-chip { cursor: pointer; }
+
+/* --- picchettamento ------------------------------------------------------------------------- */
+.stake-live { display: flex; align-items: center; gap: 14px; padding: 4px 6px; }
+.stake-arrow { width: 82px; height: 82px; flex: none; color: var(--nero); display: grid; place-items: center; }
+.stake-arrow svg { width: 100%; height: 100%; transition: transform 0.2s; }
+.stake-bullseye { border: 2px solid var(--nero); background: var(--bianco); }
+.stake-arrow.on { color: var(--rosso); }
+.stake-arrow.on .stake-bullseye { border-color: var(--rosso); }
+.stake-text { font-size: 19px; line-height: 1.25; }
+.stake-dist { font-family: var(--font-data); font-size: 40px; font-weight: 400; line-height: 1; font-variant-numeric: tabular-nums; }
+
+/* --- tocco meccanico 1-bit (scatto di 2 px senza sfocatura) --------------------------------- */
+button, .btn, summary, .list label, [role='button'] {
+  touch-action: manipulation;
+  transition: transform 0.05s steps(2), background-color 0.05s steps(2), color 0.05s steps(2), box-shadow 0.05s steps(2);
+  -webkit-user-select: none; user-select: none;
+}
+.btn:not(.hold):active:not(:disabled), .btn:not(.hold).pressed:not(:disabled),
+.bottombar button:active:not(:disabled), .bottombar button.pressed:not(:disabled),
+.list button:active:not(:disabled), .list button.pressed:not(:disabled),
+.list label:active, .list label.pressed {
+  transform: translate(2px, 2px);
+  box-shadow: none;
+  background-color: var(--nero);
+  color: var(--bianco);
+}
+.list button:active:not(:disabled) small, .list button.pressed:not(:disabled) small,
+.list label:active small, .list label.pressed small { color: var(--bianco); }
+.btn.danger:not(.hold):active:not(:disabled), .btn.danger:not(.hold).pressed:not(:disabled) {
+  background-color: var(--nero);
+  color: var(--bianco);
+}
+.btn.hold:active:not(:disabled), .btn.hold.pressed:not(:disabled) {
+  transform: translate(1px, 1px);
+  box-shadow: 1px 1px 0 var(--nero);
+}
+.list .link:active, .link:active {
+  transform: none;
+  background-color: var(--nero);
+  color: var(--bianco);
+}
+
+/* --- checkbox e radio 1-bit (quadrati/cerchi 2 px netti) ------------------------------------ */
+input[type='checkbox'], .list input[type='checkbox'], label.check input[type='checkbox'] {
+  appearance: none; -webkit-appearance: none;
+  width: 24px; height: 24px; flex: none; margin: 0;
+  border: 2px solid var(--nero); border-radius: 0;
+  background: var(--bianco);
+  display: inline-grid; place-content: center;
+}
+input[type='checkbox']::before {
+  content: ''; width: 12px; height: 12px;
+  transform: scale(0); background: var(--nero);
+}
+input[type='checkbox']:checked::before { transform: scale(1); }
+
+input[type='radio'], .list input[type='radio'] {
+  appearance: none; -webkit-appearance: none;
+  width: 24px; height: 24px; flex: none; margin: 0;
+  border: 2px solid var(--nero); border-radius: 50%;
+  background: var(--bianco);
+  display: inline-grid; place-content: center;
+}
+input[type='radio']::before {
+  content: ''; width: 12px; height: 12px; border-radius: 50%;
+  transform: scale(0); background: var(--nero);
+}
+input[type='radio']:checked::before { transform: scale(1); }
+
+/* --- profilo di lavoro (Survey · Archaeology · Geology) ------------------------------------- */
+.seg {
+  display: flex; gap: 4px; padding: 4px; margin: 4px 0 14px;
+  border: 2px solid var(--nero); border-radius: 0; background: var(--grigio);
+}
+.seg.wrap { display: grid; grid-template-columns: repeat(4, 1fr); }
+.seg button {
+  flex: 1; min-height: 42px;
+  border: 2px solid transparent; border-radius: var(--btn-radius);
+  background: transparent; color: var(--nero);
+  font-family: var(--font-title); font-size: 20px; font-weight: 400;
+  letter-spacing: 0.02em;
+}
+.seg.wrap button { font-size: 18px; min-height: 38px; padding: 2px 4px; }
+.trav-row {
+  display: grid; grid-template-columns: 1.1fr 1fr 1fr 0.9fr; gap: 6px; margin-bottom: 6px;
+}
+.trav-row input {
+  width: 100%; min-width: 0; min-height: 38px; padding: 4px 6px;
+  border: 2px solid var(--nero); border-radius: 0; background: var(--bianco);
+  font-family: var(--font-data); font-size: 18px;
+}
+.pt-chips { margin: 0 0 8px; }
+.pt-act { width: 38px; padding: 2px !important; text-align: center; }
+.pt-stake-btn {
+  display: inline-grid; place-items: center;
+  width: 34px; height: 34px; padding: 0;
+  border: 2px solid var(--nero); border-radius: 0;
+  background: var(--bianco); color: var(--nero);
+}
+.pt-stake-btn svg { width: 18px; height: 18px; }
+.bm-row { display: flex; align-items: stretch; }
+.bm-row > button:first-child { flex: 1; }
+.bm-del { flex: none !important; width: 44px; border: 0 !important; border-left: 2px solid var(--nero) !important; box-shadow: none !important; }
+.sky-grid { display: flex; flex-direction: column; gap: 10px; align-items: center; }
+.nmea-term {
+  margin: 4px 0 8px; padding: 8px; max-height: 180px; overflow: auto;
+  border: 2px solid var(--nero); background: var(--nero); color: var(--bianco);
+  font-family: monospace; font-size: 11px; line-height: 1.3; white-space: pre-wrap; word-break: break-all;
+}
+.seg button.on {
+  background: var(--nero); color: var(--bianco);
+  border-color: var(--nero);
+}
+
+/* --- Survey: barra stato GNSS sempre in vista ----------------------------------------------- */
+.survey-status {
+  padding: 6px 12px 7px;
+  background: var(--bianco); border-bottom: 2px solid var(--nero);
+  z-index: 3;
+}
+.survey-status[hidden] { display: none; }
+.ss-coords {
+  display: flex; justify-content: space-between; gap: 10px;
+  font: 400 23px/1.1 var(--font-data); font-variant-numeric: tabular-nums;
+}
+.ss-coords small {
+  font: 400 15px var(--font-title); text-transform: uppercase; color: var(--tenue); margin-right: 3px;
+}
+.ss-row { display: flex; align-items: center; gap: 8px; margin-top: 4px; font-size: 17px; }
+.ss-sol {
+  flex: none; white-space: nowrap;
+  padding: 2px 8px; border: 2px solid var(--nero); border-radius: 0;
+  font-family: var(--font-title); font-weight: 400; font-size: 16px;
+  letter-spacing: 0.05em; text-transform: uppercase; line-height: 1.1;
+}
+.ss-sol.good { background: var(--nero); color: var(--bianco); }
+.ss-sol.fair { background: var(--grigio); color: var(--nero); }
+.ss-sol.poor { background: var(--rosso); color: var(--bianco); }
+:root.survey #gps-chip { display: none !important; }
+
+/* --- azioni distruttive: pressione lunga con barra di avanzamento 1-bit --------------------- */
+.btn.hold { position: relative; overflow: hidden; isolation: isolate; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.btn.hold::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--nero); opacity: 0.5; transform: scaleX(0); transform-origin: left; }
+.btn.hold.holding::before { transform: scaleX(1); transition: transform var(--hold-ms, 700ms) linear; }
+.hold-hint { margin: -4px 0 12px; font-size: 17px; color: var(--rosso); }
+.dialog-actions.column { flex-direction: column; align-items: stretch; }
+
+/* --- rilievo: nome prossimo punto e codici a un tocco --------------------------------------- */
+.code-bar { display: flex; align-items: center; gap: 6px; }
+.bottombar .name-chip {
+  flex: none; flex-direction: row; align-items: center; gap: 5px;
+  min-height: 44px; padding: 0 10px;
+  border: 2px solid var(--nero); border-radius: 0;
+  background: var(--grigio); box-shadow: var(--shadow-sm);
+  font-family: var(--font-title); font-size: 16px; color: var(--tenue);
+}
+.name-chip b { font-family: var(--font-data); font-size: 22px; font-weight: 400; color: var(--nero); font-variant-numeric: tabular-nums; }
+.code-chips { flex: 1; min-width: 0; display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.code-chips::-webkit-scrollbar { display: none; }
+.bottombar .code-chips button {
+  flex: none; flex-direction: row; align-items: center; justify-content: center; gap: 2px;
+  min-width: 48px; min-height: 42px; padding: 0 10px;
+  border: 2px solid var(--nero); border-radius: var(--btn-radius);
+  background: var(--bianco); box-shadow: var(--shadow-sm);
+  font-family: var(--font-title); font-size: 19px; font-weight: 400;
+}
+.bottombar .code-chips button.on { background: var(--nero); border-color: var(--nero); color: var(--bianco); }
+.bottombar .code-chips button.ctrl { color: var(--rosso); }
+.bottombar .code-chips button.ctrl.on { background: var(--rosso); border-color: var(--nero); color: var(--bianco); }
+.code-chips .sep { flex: none; width: 2px; background: var(--nero); margin: 4px 2px; }
+
+/* --- tabella dei punti del rilievo ---------------------------------------------------------- */
+.pt-tools { display: flex; gap: 8px; margin-bottom: 10px; }
+.pt-tools input, .pt-tools select {
+  min-height: 44px; padding: 6px 10px;
+  border: 2px solid var(--nero); border-radius: 0; background: var(--bianco);
+  font-family: var(--font-data); font-size: 19px;
+}
+.pt-tools input { flex: 1; min-width: 0; }
+.pt-wrap { overflow-x: auto; margin: 0 -16px; padding: 0 16px; }
+table.pts { width: 100%; border-collapse: collapse; font-family: var(--font-data); font-size: 19px; font-variant-numeric: tabular-nums; }
+table.pts th {
+  position: sticky; top: 0; background: var(--grigio); text-align: left;
+  font-family: var(--font-title); font-size: 18px; font-weight: 400;
+  letter-spacing: 0.02em; color: var(--nero);
+  padding: 6px 8px; border-top: 2px solid var(--nero); border-bottom: 2px solid var(--nero); white-space: nowrap;
+}
+table.pts th button { border: 0; background: none; padding: 0; font: inherit; color: inherit; box-shadow: none; }
+table.pts th.sorted { background: var(--nero); color: var(--bianco); }
+table.pts td { padding: 8px 8px; border-bottom: 1px solid var(--nero); white-space: nowrap; }
+table.pts td.num { text-align: right; font-family: var(--font-data); font-size: 19px; }
+table.pts tr { cursor: pointer; }
+table.pts tbody tr:active, table.pts tbody tr.pressed { background: var(--nero); color: var(--bianco); }
+table.pts .q { font-family: var(--font-title); font-size: 16px; font-weight: 400; letter-spacing: 0.03em; padding: 1px 5px; border: 1px solid var(--nero); }
+table.pts .q.good { background: var(--nero); color: var(--bianco); }
+table.pts .q.fair { background: var(--grigio); color: var(--nero); }
+table.pts .q.poor { background: var(--rosso); color: var(--bianco); }
+.pt-count { font-size: 17px; color: var(--tenue); margin: 8px 2px; }
+.field[hidden] { display: none; }
+
+/* --- bussola-clinometro (geologia) ---------------------------------------------------------- */
+.clino {
+  position: fixed; inset: 0; z-index: 20; display: flex; align-items: flex-end; justify-content: center;
+  background-color: rgba(255, 255, 255, 0.45);
+  background-image: var(--trama);
+  background-size: 4px 4px;
+  padding: 0 0 var(--safe-bottom, 0);
+}
+.clino-card {
+  width: min(100%, 460px);
+  background: var(--bianco);
+  border: 2px solid var(--nero); border-bottom: 0; border-radius: 0;
+  padding: 0 16px calc(16px + env(safe-area-inset-bottom, 0px));
+  box-shadow: var(--shadow);
+}
+.clino-card::before {
+  content: '';
+  display: block; height: 24px; margin: 0 -16px 12px;
+  border-bottom: 2px solid var(--nero);
+  background: var(--bianco) var(--righe) repeat-x center / 4px 18px;
+}
+.clino-head { display: flex; justify-content: space-between; align-items: center; font-family: var(--font-title); font-size: 24px; }
+.clino-read { display: flex; flex-direction: column; align-items: center; margin: 6px 0 4px; }
+.clino-read span { font: 400 62px/0.95 var(--font-data); font-variant-numeric: tabular-nums; letter-spacing: 0.02em; }
+.clino-read small { color: var(--tenue); font-size: 18px; }
+.clino-read small.ok { color: var(--nero); background: var(--grigio); border: 1px solid var(--nero); padding: 1px 6px; }
+.clino-dial { display: block; width: 150px; height: 150px; margin: 4px auto 8px; }
+.clino-dial .ring { fill: var(--bianco); stroke: var(--nero); stroke-width: 3; }
+.clino-dial .n { text-anchor: middle; font: 400 20px var(--font-title); fill: var(--rosso); }
+.clino-dial .strike { stroke: var(--nero); stroke-width: 6; stroke-linecap: square; }
+.clino-dial .tick { stroke: var(--rosso); stroke-width: 6; stroke-linecap: square; }
+#cl-needle { transition: transform 0.15s linear; }
+
+/* --- stereogramma 1-bit --------------------------------------------------------------------- */
+.stereo { display: block; width: 100%; max-width: 420px; margin: 0 auto; }
+.stereo .prim { fill: var(--bianco); stroke: var(--nero); stroke-width: 0.01; }
+.stereo .grid { fill: none; stroke: #cccccc; stroke-width: 0.004; }
+.stereo .gc { fill: none; stroke: #555555; stroke-width: 0.006; opacity: 0.85; }
+.stereo .pole { fill: var(--rosso); }
+.stereo .mean { fill: none; stroke: var(--nero); stroke-width: 0.014; }
+.stereo .meanpole { fill: var(--nero); }
+.stereo text { font: 0.09px var(--font-title); fill: var(--nero); text-anchor: middle; }
+.stereo-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 18px; color: var(--nero); margin: 8px 0; }
+.stereo-legend i { display: inline-block; width: 11px; height: 11px; border: 1px solid var(--nero); border-radius: 0; margin-right: 5px; vertical-align: -1px; }
+
+/* --- pannello di debug ---------------------------------------------------------------------- */
+#app-version { user-select: none; -webkit-user-select: none; font-family: var(--font-data); font-size: 18px; }
+.dbg-log {
+  max-height: 50vh; overflow: auto; margin: 0; padding: 8px;
+  border: 2px solid var(--nero); border-radius: 0;
+  background: var(--grigio);
+  font: 15px/1.3 var(--font-data); white-space: pre-wrap; word-break: break-word;
+}
+.dbg-log .error { color: var(--rosso); }
+.dbg-log .warn { color: var(--nero); text-decoration: underline; }
+.list li[hidden] { display: none; }
+
+/* --- tracce GPS live, multi-foto e schizzo 1-bit -------------------------------------------- */
+.track-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 5px 10px;
+  background: var(--bianco); color: var(--nero);
+  border-top: 2px solid var(--nero);
+  font: 17px/1.15 var(--font-data);
+  z-index: 3;
+}
+.track-bar.warn { background: var(--rosso); color: var(--bianco); }
+.track-bar button {
+  padding: 3px 8px;
+  border: 2px solid currentColor;
+  border-radius: var(--btn-radius);
+  background: transparent;
+  font-family: var(--font-title);
+  font-size: 16px;
+}
+.photo-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; width: 100%; }
+.photo-item { border: 2px solid var(--nero); background: var(--bianco); padding: 4px; }
+.photo-item img { width: 100%; height: 110px; object-fit: cover; display: block; border: 1px solid var(--nero); }
+.photo-item-actions { display: flex; justify-content: space-between; padding: 4px 2px 0; }
+.sketch-modal {
+  position: fixed; inset: 0; z-index: 30;
+  display: flex; flex-direction: column;
+  background: var(--nero);
+  padding-top: var(--safe-top);
+  padding-bottom: var(--safe-bottom);
+}
+.sketch-top {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px;
+  padding: 8px; background: var(--bianco); border-bottom: 2px solid var(--nero);
+}
+.sketch-tools { display: flex; flex-wrap: wrap; gap: 4px; }
+.sketch-tools .btn { min-height: 36px; padding: 4px 8px; font-size: 16px; }
+.sketch-tools .btn.on { outline: 3px solid var(--rosso); }
+.sketch-stage { flex: 1; display: grid; place-items: center; overflow: hidden; padding: 8px; }
+#sk-canvas { max-width: 100%; max-height: 100%; border: 2px solid var(--bianco); touch-action: none; }

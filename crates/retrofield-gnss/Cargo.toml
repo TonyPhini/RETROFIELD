@@ -1,0 +1,10 @@
+[package]
+name = "retrofield-gnss"
+description = "GNSS di RETROFIELD: lettura NMEA, qualità della posizione, medie e regole di accettazione"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+thiserror.workspace = true

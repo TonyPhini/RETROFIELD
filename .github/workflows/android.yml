@@ -1,0 +1,77 @@
+# Compila l'app Android (APK di prova, arm64) quando cambia il codice che il controllo
+# principale (ci.yml) non compila: il Kotlin del plugin e del progetto Android, il Rust
+# dell'app e del plugin. Il 4/11/2026 un errore di sintassi nel Kotlin era arrivato su
+# GitHub con tutti i controlli verdi. Solo su questi percorsi: i minuti del piano gratuito
+# sono contati (un giro dura circa 10–15 minuti). Si può avviare anche a mano (Actions →
+# Android → Run workflow).
+name: Android
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'plugins/tauri-plugin-device/android/**'
+      - 'plugins/tauri-plugin-device/src/**'
+      - 'plugins/tauri-plugin-device/build.rs'
+      - 'plugins/tauri-plugin-device/Cargo.toml'
+      - 'apps/retrofield/src-tauri/gen/android/**'
+      - 'apps/retrofield/src-tauri/src/**'
+      - 'apps/retrofield/src-tauri/Cargo.toml'
+      - '.github/workflows/android.yml'
+  pull_request:
+    paths:
+      - 'plugins/tauri-plugin-device/android/**'
+      - 'plugins/tauri-plugin-device/src/**'
+      - 'plugins/tauri-plugin-device/build.rs'
+      - 'plugins/tauri-plugin-device/Cargo.toml'
+      - 'apps/retrofield/src-tauri/gen/android/**'
+      - 'apps/retrofield/src-tauri/src/**'
+      - 'apps/retrofield/src-tauri/Cargo.toml'
+      - '.github/workflows/android.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: apps/retrofield/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: android
+
+      # La piattaforma 37 si chiama «android-37.0» (come sul Mac di Tony); l'NDK è quello
+      # già installato sulla macchina di GitHub.
+      - name: SDK (piattaforma 37) e NDK della macchina
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-37.0" "build-tools;37.0.0" > /dev/null
+          echo "NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
+          echo "NDK: $ANDROID_NDK_LATEST_HOME"
+
+      - name: Interfaccia — dipendenze
+        working-directory: apps/retrofield
+        run: npm ci
+
+      - name: APK di prova (debug, arm64)
+        working-directory: apps/retrofield
+        run: npx tauri android build --apk --debug --target aarch64

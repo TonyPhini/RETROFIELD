@@ -1,0 +1,14 @@
+[workspace]
+resolver = "2"
+members = ["crates/rgis-core", "crates/retrofield-cli", "crates/retrofield-server", "crates/retrofield-sync", "crates/retrofield-geodesy", "crates/retrofield-gnss", "crates/retrofield-export", "apps/retrofield/src-tauri", "plugins/tauri-plugin-device"]
+
+[workspace.package]
+version = "0.3.4"
+edition = "2021"
+license = "MIT"
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+thiserror = "1"
+anyhow = "1"

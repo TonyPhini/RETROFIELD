@@ -1,0 +1,18 @@
+[package]
+name = "retrofield-cli"
+description = "Collaudo da terminale di rgis-core: check, diff, merge"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "retrofield"
+path = "src/main.rs"
+
+[dependencies]
+rgis-core = { path = "../rgis-core" }
+retrofield-sync = { path = "../retrofield-sync" }
+retrofield-gnss = { path = "../retrofield-gnss" }
+serde_json.workspace = true
+anyhow.workspace = true
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "net", "io-util", "time"] }

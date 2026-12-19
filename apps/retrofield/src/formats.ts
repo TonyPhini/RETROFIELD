@@ -1,0 +1,516 @@
+// Formati topografici e GIS aggiuntivi (senza dipendenze esterne, verificati da Node):
+// - Import LandXML 1.2 (CgPoint + Breakline/PlanFeature)
+// - Import Leica GSI-8 / GSI-16 (codici WI 11, 71, 81, 82, 83)
+// - Export e Import Shapefile (.shp + .shx + .dbf + .prj dentro un .zip non compresso)
+
+import type { PointRecord } from './pointsio.ts';
+import type { LineRecord } from './dxfin.ts';
+import { crsSystem, fromWgs84 } from './geodesy.ts';
+import { esriPrjWkt, WGS84_ESRI_WKT } from './crs_tools.ts';
+import type { Layer, Project } from './rgis.ts';
+import { attrToJs } from './rgis.ts';
+
+export interface ParsedSurveyFile {
+  format: 'LandXML' | 'Leica GSI' | 'Shapefile' | 'Pregeo' | 'GeoJSON';
+  points: PointRecord[];
+  lines: LineRecord[];
+}
+
+// --- 1. Import LandXML 1.2 -------------------------------------------------
+
+export function parseLandXml(xml: string): ParsedSurveyFile {
+  const points: PointRecord[] = [];
+  const lines: LineRecord[] = [];
+  const byName = new Map<string, [number, number, number | null]>();
+
+  for (const m of xml.matchAll(/<CgPoint\b([^>]*)>([\s\S]*?)<\/CgPoint>/gi)) {
+    const attrs = m[1];
+    const name = attrs.match(/\bname\s*=\s*"([^"]*)"/i)?.[1] ?? `P${points.length + 1}`;
+    const code = attrs.match(/\bcode\s*=\s*"([^"]*)"/i)?.[1] ?? '';
+    const desc = attrs.match(/\bdesc\s*=\s*"([^"]*)"/i)?.[1] ?? '';
+    // LandXML 1.2 usa ordine «Northing Easting [Elevation]».
+    const nums = m[2].trim().split(/\s+/).map(Number);
+    if (nums.length >= 2 && Number.isFinite(nums[0]) && Number.isFinite(nums[1])) {
+      const n = nums[0];
+      const e = nums[1];
+      const h = nums.length >= 3 && Number.isFinite(nums[2]) ? nums[2] : null;
+      points.push({ name, e, n, h, code, description: desc });
+      byName.set(name, [e, n, h]);
+    }
+  }
+
+  for (const m of xml.matchAll(/<(?:Breakline|PlanFeature)\b([^>]*)>([\s\S]*?)<\/(?:Breakline|PlanFeature)>/gi)) {
+    const layer = m[1].match(/\bname\s*=\s*"([^"]*)"/i)?.[1] ?? 'LINE';
+    const pntList = m[2].match(/<PntList(?:2D|3D)[^>]*>([\s\S]*?)<\/PntList(?:2D|3D)>/i);
+    if (pntList) {
+      const is3d = /PntList3D/i.test(pntList[0]);
+      const nums = pntList[1].trim().split(/\s+/).map(Number).filter(Number.isFinite);
+      const step = is3d ? 3 : 2;
+      const coords: [number, number, number | null][] = [];
+      for (let i = 0; i + 1 < nums.length; i += step) {
+        coords.push([nums[i + 1], nums[i], is3d && i + 2 < nums.length ? nums[i + 2] : null]);
+      }
+      if (coords.length >= 2) lines.push({ layer, coords, closed: false });
+      continue;
+    }
+    const refs = m[2].match(/<PntRef\b[^>]*>/gi);
+    if (refs) {
+      const coords: [number, number, number | null][] = [];
+      for (const r of refs) {
+        const ref = r.match(/\bpntRef\s*=\s*"([^"]*)"/i)?.[1];
+        const pt = ref ? byName.get(ref) : undefined;
+        if (pt) coords.push(pt);
+      }
+      if (coords.length >= 2) lines.push({ layer, coords, closed: false });
+    }
+  }
+
+  return { format: 'LandXML', points, lines };
+}
+
+// --- 2. Import Leica GSI-8 / GSI-16 ----------------------------------------
+
+/// Converte il valore GSI in metri secondo il codice unità (0=mm, 6=0.1mm, 8=0.01mm).
+function gsiScale(unitDigit: string): number {
+  if (unitDigit === '6') return 1e-4;
+  if (unitDigit === '8') return 1e-5;
+  return 1e-3;
+}
+
+export function parseGsi(text: string): ParsedSurveyFile {
+  const points: PointRecord[] = [];
+  for (const rawLine of text.split(/\r?\n/)) {
+    const line = rawLine.trim().replace(/^\*/, '');
+    if (!line) continue;
+    const words = line.split(/\s+/);
+    let name = '';
+    let code = '';
+    let e: number | null = null;
+    let n: number | null = null;
+    let h: number | null = null;
+    for (const w of words) {
+      // Formato word GSI: <2 cifre WI><4 char info><+|-> <8 o 16 char dati>
+      const m = w.match(/^(\d{2})([^\s+-]{4})([+-])(.+)$/);
+      if (!m) continue;
+      const wi = m[1];
+      const info = m[2];
+      const sign = m[3] === '-' ? -1 : 1;
+      const valStr = m[4];
+      if (wi === '11') name = valStr.replace(/^0+(?=\S)/, '') || '0';
+      else if (wi === '71') code = valStr.replace(/^0+(?=\S)/, '');
+      else if (wi === '81' || wi === '82' || wi === '83') {
+        const num = Number(valStr);
+        if (!Number.isFinite(num)) continue;
+        const meters = sign * num * gsiScale(info[3] ?? '0');
+        if (wi === '81') e = meters;
+        else if (wi === '82') n = meters;
+        else if (wi === '83') h = meters;
+      }
+    }
+    if (e != null && n != null) {
+      points.push({
+        name: name || `P${points.length + 1}`,
+        e,
+        n,
+        h,
+        code,
+        description: '',
+      });
+    }
+  }
+  return { format: 'Leica GSI', points, lines: [] };
+}
+
+// --- 3. Shapefile (.shp + .shx + .dbf + .prj) dentro un ZIP non compresso --
+
+const CRC_TABLE = (() => {
+  const t = new Uint32Array(256);
+  for (let i = 0; i < 256; i++) {
+    let c = i;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    t[i] = c >>> 0;
+  }
+  return t;
+})();
+
+function crc32(bytes: Uint8Array): number {
+  let c = 0xffffffff;
+  for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+export function packZip(entries: { name: string; data: Uint8Array }[]): Uint8Array {
+  const enc = new TextEncoder();
+  const locals: Uint8Array[] = [];
+  const centrals: Uint8Array[] = [];
+  let offset = 0;
+
+  for (const e of entries) {
+    const nameBytes = enc.encode(e.name);
+    const crc = crc32(e.data);
+    const local = new Uint8Array(30 + nameBytes.length + e.data.length);
+    const lv = new DataView(local.buffer);
+    lv.setUint32(0, 0x04034b50, true);
+    lv.setUint16(4, 20, true);
+    lv.setUint16(8, 0, true); // STORE (no compression)
+    lv.setUint32(14, crc, true);
+    lv.setUint32(18, e.data.length, true);
+    lv.setUint32(22, e.data.length, true);
+    lv.setUint16(26, nameBytes.length, true);
+    local.set(nameBytes, 30);
+    local.set(e.data, 30 + nameBytes.length);
+    locals.push(local);
+
+    const central = new Uint8Array(46 + nameBytes.length);
+    const cv = new DataView(central.buffer);
+    cv.setUint32(0, 0x02014b50, true);
+    cv.setUint16(4, 20, true);
+    cv.setUint16(6, 20, true);
+    cv.setUint16(10, 0, true);
+    cv.setUint32(16, crc, true);
+    cv.setUint32(20, e.data.length, true);
+    cv.setUint32(24, e.data.length, true);
+    cv.setUint16(28, nameBytes.length, true);
+    cv.setUint32(42, offset, true);
+    central.set(nameBytes, 46);
+    centrals.push(central);
+    offset += local.length;
+  }
+
+  const centralSize = centrals.reduce((s, c) => s + c.length, 0);
+  const eocd = new Uint8Array(22);
+  const ev = new DataView(eocd.buffer);
+  ev.setUint32(0, 0x06054b50, true);
+  ev.setUint16(8, entries.length, true);
+  ev.setUint16(10, entries.length, true);
+  ev.setUint32(12, centralSize, true);
+  ev.setUint32(16, offset, true);
+
+  const out = new Uint8Array(offset + centralSize + 22);
+  let pos = 0;
+  for (const l of locals) {
+    out.set(l, pos);
+    pos += l.length;
+  }
+  for (const c of centrals) {
+    out.set(c, pos);
+    pos += c.length;
+  }
+  out.set(eocd, pos);
+  return out;
+}
+
+function buildDbf(layer: Layer): Uint8Array {
+  const enc = new TextEncoder();
+  const fields = layer.dataset.fields.slice(0, 32).map((f) => {
+    const clean = f.name.replace(/[^A-Za-z0-9_]/g, '_').slice(0, 10) || 'FIELD';
+    const type = f.ty === 'Integer' || f.ty === 'Double' ? 'N' : f.ty === 'Boolean' ? 'L' : 'C';
+    const len = type === 'L' ? 1 : type === 'N' ? 18 : 64;
+    const dec = f.ty === 'Double' ? 6 : 0;
+    return { name: clean, type, len, dec };
+  });
+  if (!fields.length) fields.push({ name: 'ID', type: 'N', len: 10, dec: 0 });
+  const recLen = 1 + fields.reduce((s, f) => s + f.len, 0);
+  const headerLen = 32 + fields.length * 32 + 1;
+  const nRec = layer.dataset.features.length;
+  const buf = new Uint8Array(headerLen + nRec * recLen + 1);
+  const dv = new DataView(buf.buffer);
+  buf[0] = 3; // dBASE III
+  const now = new Date();
+  buf[1] = now.getFullYear() - 1900;
+  buf[2] = now.getMonth() + 1;
+  buf[3] = now.getDate();
+  dv.setUint32(4, nRec, true);
+  dv.setUint16(8, headerLen, true);
+  dv.setUint16(10, recLen, true);
+
+  let off = 32;
+  for (const f of fields) {
+    buf.set(enc.encode(f.name).slice(0, 10), off);
+    buf[off + 11] = f.type.charCodeAt(0);
+    buf[off + 16] = f.len;
+    buf[off + 17] = f.dec;
+    off += 32;
+  }
+  buf[off] = 0x0d;
+
+  let pos = headerLen;
+  for (const feat of layer.dataset.features) {
+    buf[pos++] = 0x20;
+    for (let i = 0; i < fields.length; i++) {
+      const f = fields[i];
+      const raw = i < feat.attrs.length ? attrToJs(feat.attrs[i]) : feat.id;
+      let str = '';
+      if (f.type === 'L') str = raw === true ? 'T' : raw === false ? 'F' : ' ';
+      else if (f.type === 'N') str = typeof raw === 'number' && Number.isFinite(raw) ? raw.toFixed(f.dec) : '';
+      else str = raw == null ? '' : String(raw);
+      const b = enc.encode(str).slice(0, f.len);
+      if (f.type === 'N') {
+        buf.fill(0x20, pos, pos + f.len);
+        buf.set(b, pos + Math.max(0, f.len - b.length));
+      } else {
+        buf.fill(0x20, pos, pos + f.len);
+        buf.set(b, pos);
+      }
+      pos += f.len;
+    }
+  }
+  buf[pos] = 0x1a;
+  return buf;
+}
+
+function buildShpLayer(layer: Layer, projectPt: (x: number, y: number) => [number, number]): { shp: Uint8Array; shx: Uint8Array; dbf: Uint8Array } | null {
+  const kind = layer.dataset.geometry_type;
+  const shapeType = kind === 'Point' ? 1 : kind === 'Polyline' ? 3 : kind === 'Polygon' ? 5 : 0;
+  if (!shapeType || !layer.dataset.features.length) return null;
+
+  const records: Uint8Array[] = [];
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  const grow = (x: number, y: number) => {
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+    if (y < minY) minY = y;
+    if (y > maxY) maxY = y;
+  };
+
+  for (const f of layer.dataset.features) {
+    const g = f.geometry as {
+      Point?: { x: number; y: number };
+      Line?: { x: number; y: number }[][];
+      Polygon?: { x: number; y: number }[][][];
+    };
+    if (shapeType === 1 && g.Point) {
+      const [px, py] = projectPt(g.Point.x, g.Point.y);
+      grow(px, py);
+      const rec = new Uint8Array(20);
+      const dv = new DataView(rec.buffer);
+      dv.setInt32(0, 1, true);
+      dv.setFloat64(4, px, true);
+      dv.setFloat64(12, py, true);
+      records.push(rec);
+    } else if ((shapeType === 3 && g.Line) || (shapeType === 5 && g.Polygon)) {
+      const parts = shapeType === 3 ? g.Line! : g.Polygon!.flat();
+      const flat: [number, number][] = [];
+      const partIdx: number[] = [];
+      let bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity;
+      for (const p of parts) {
+        if (!p.length) continue;
+        partIdx.push(flat.length);
+        for (const pt of p) {
+          const [px, py] = projectPt(pt.x, pt.y);
+          flat.push([px, py]);
+          grow(px, py);
+          if (px < bx0) bx0 = px;
+          if (px > bx1) bx1 = px;
+          if (py < by0) by0 = py;
+          if (py > by1) by1 = py;
+        }
+      }
+      if (!flat.length) {
+        const rec = new Uint8Array(4);
+        records.push(rec);
+        continue;
+      }
+      const rec = new Uint8Array(44 + partIdx.length * 4 + flat.length * 16);
+      const dv = new DataView(rec.buffer);
+      dv.setInt32(0, shapeType, true);
+      dv.setFloat64(4, bx0, true);
+      dv.setFloat64(12, by0, true);
+      dv.setFloat64(20, bx1, true);
+      dv.setFloat64(28, by1, true);
+      dv.setInt32(36, partIdx.length, true);
+      dv.setInt32(40, flat.length, true);
+      let off = 44;
+      for (const idx of partIdx) {
+        dv.setInt32(off, idx, true);
+        off += 4;
+      }
+      for (const [px, py] of flat) {
+        dv.setFloat64(off, px, true);
+        dv.setFloat64(off + 8, py, true);
+        off += 16;
+      }
+      records.push(rec);
+    } else {
+      records.push(new Uint8Array(4)); // Null shape
+    }
+  }
+
+  if (!Number.isFinite(minX)) minX = minY = maxX = maxY = 0;
+  const shpLen = 100 + records.reduce((s, r) => s + 8 + r.length, 0);
+  const shxLen = 100 + records.length * 8;
+  const shp = new Uint8Array(shpLen);
+  const shx = new Uint8Array(shxLen);
+  const writeHdr = (buf: Uint8Array, totalBytes: number) => {
+    const dv = new DataView(buf.buffer);
+    dv.setInt32(0, 9994, false);
+    dv.setInt32(24, totalBytes / 2, false);
+    dv.setInt32(28, 1000, true);
+    dv.setInt32(32, shapeType, true);
+    dv.setFloat64(36, minX, true);
+    dv.setFloat64(44, minY, true);
+    dv.setFloat64(52, maxX, true);
+    dv.setFloat64(60, maxY, true);
+  };
+  writeHdr(shp, shpLen);
+  writeHdr(shx, shxLen);
+
+  const sv = new DataView(shp.buffer);
+  const xv = new DataView(shx.buffer);
+  let sPos = 100;
+  let xPos = 100;
+  for (let i = 0; i < records.length; i++) {
+    const rec = records[i];
+    xv.setInt32(xPos, sPos / 2, false);
+    xv.setInt32(xPos + 4, rec.length / 2, false);
+    xPos += 8;
+    sv.setInt32(sPos, i + 1, false);
+    sv.setInt32(sPos + 4, rec.length / 2, false);
+    shp.set(rec, sPos + 8);
+    sPos += 8 + rec.length;
+  }
+
+  return { shp, shx, dbf: buildDbf(layer) };
+}
+
+/// Esporta tutti i layer geometrici non vuoti del progetto in un pacchetto ZIP di Shapefile.
+/// Se `crsCode` è un CRS metrico con WKT ESRI supportato, proietta le geometrie e scrive il `.prj` corrispondente.
+export function exportProjectShapefileZip(project: Project, crsCode: number | null = null): Uint8Array {
+  const m = project.maps[project.active_map ?? 0] ?? project.maps[0];
+  const entries: { name: string; data: Uint8Array }[] = [];
+  const prjWkt = crsCode != null && !crsSystem(crsCode)?.geographic ? esriPrjWkt(crsCode) : null;
+  const projectPt =
+    prjWkt && crsCode != null
+      ? (x: number, y: number): [number, number] => {
+          const p = fromWgs84(crsCode, x, y);
+          return [p.x, p.y];
+        }
+      : (x: number, y: number): [number, number] => [x, y];
+  const prjBytes = new TextEncoder().encode(prjWkt ?? WGS84_ESRI_WKT);
+  const used = new Set<string>();
+  for (const l of m.layers) {
+    const built = buildShpLayer(l, projectPt);
+    if (!built) continue;
+    let base = l.name.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 32) || `layer_${l.id}`;
+    while (used.has(base)) base += '_';
+    used.add(base);
+    entries.push({ name: `${base}.shp`, data: built.shp });
+    entries.push({ name: `${base}.shx`, data: built.shx });
+    entries.push({ name: `${base}.dbf`, data: built.dbf });
+    entries.push({ name: `${base}.prj`, data: prjBytes });
+  }
+  if (!entries.length) throw new Error('No features to export');
+  return packZip(entries);
+}
+
+/// Legge un file GeoJSON (FeatureCollection / Feature / Geometry) convertendo le coordinate WGS84 nel CRS target.
+export function parseGeoJson(text: string, targetCrs: number, defaultLayer = 'GEOJSON'): ParsedSurveyFile {
+  const doc = JSON.parse(text) as { type?: string; features?: any[]; geometry?: any; properties?: any };
+  const rawFeatures: { geometry: any; properties: Record<string, unknown> }[] =
+    doc.type === 'FeatureCollection' && Array.isArray(doc.features)
+      ? doc.features
+      : doc.type === 'Feature'
+        ? [doc as any]
+        : doc.type
+          ? [{ geometry: doc, properties: {} }]
+          : [];
+  const points: PointRecord[] = [];
+  const lines: LineRecord[] = [];
+  const toMetric = (lon: number, lat: number): [number, number] => {
+    if (crsSystem(targetCrs)?.geographic) return [lon, lat];
+    const p = fromWgs84(targetCrs, lon, lat);
+    return [p.x, p.y];
+  };
+  for (const f of rawFeatures) {
+    const g = f?.geometry;
+    const props = (f?.properties ?? {}) as Record<string, unknown>;
+    const name = String(props.name ?? props.code ?? props.id ?? `G${points.length + lines.length + 1}`);
+    const code = String(props.code ?? props.layer ?? defaultLayer);
+    const desc = String(props.description ?? props.notes ?? '');
+    if (!g?.type) continue;
+    if (g.type === 'Point' && Array.isArray(g.coordinates) && g.coordinates.length >= 2) {
+      const [e, n] = toMetric(Number(g.coordinates[0]), Number(g.coordinates[1]));
+      const h = g.coordinates.length >= 3 && Number.isFinite(Number(g.coordinates[2])) ? Number(g.coordinates[2]) : (typeof props.elevation === 'number' ? props.elevation : null);
+      points.push({ name, e, n, h, code, description: desc });
+    } else if (g.type === 'LineString' && Array.isArray(g.coordinates) && g.coordinates.length >= 2) {
+      const coords = g.coordinates.map((c: number[]) => {
+        const [e, n] = toMetric(c[0], c[1]);
+        return [e, n, c.length >= 3 && Number.isFinite(c[2]) ? c[2] : null] as [number, number, number | null];
+      });
+      lines.push({ layer: code || defaultLayer, coords, closed: false });
+    } else if (g.type === 'MultiLineString' && Array.isArray(g.coordinates)) {
+      for (const part of g.coordinates) {
+        if (!Array.isArray(part) || part.length < 2) continue;
+        const coords = part.map((c: number[]) => {
+          const [e, n] = toMetric(c[0], c[1]);
+          return [e, n, c.length >= 3 && Number.isFinite(c[2]) ? c[2] : null] as [number, number, number | null];
+        });
+        lines.push({ layer: code || defaultLayer, coords, closed: false });
+      }
+    } else if (g.type === 'Polygon' && Array.isArray(g.coordinates?.[0]) && g.coordinates[0].length >= 3) {
+      const coords = g.coordinates[0].map((c: number[]) => {
+        const [e, n] = toMetric(c[0], c[1]);
+        return [e, n, c.length >= 3 && Number.isFinite(c[2]) ? c[2] : null] as [number, number, number | null];
+      });
+      lines.push({ layer: code || defaultLayer, coords, closed: true });
+    } else if (g.type === 'MultiPolygon' && Array.isArray(g.coordinates)) {
+      for (const poly of g.coordinates) {
+        if (!Array.isArray(poly?.[0]) || poly[0].length < 3) continue;
+        const coords = poly[0].map((c: number[]) => {
+          const [e, n] = toMetric(c[0], c[1]);
+          return [e, n, c.length >= 3 && Number.isFinite(c[2]) ? c[2] : null] as [number, number, number | null];
+        });
+        lines.push({ layer: code || defaultLayer, coords, closed: true });
+      }
+    }
+  }
+  return { format: 'GeoJSON', points, lines };
+}
+
+/// Legge un singolo file `.shp` binario (Point/PointZ/Polyline/PolylineZ/Polygon) in punti e linee.
+export function parseShapefile(bytes: Uint8Array, layerName = 'SHP'): ParsedSurveyFile {
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (bytes.byteLength < 100 || dv.getInt32(0, false) !== 9994) {
+    throw new Error('Not a valid ESRI Shapefile (.shp)');
+  }
+  const points: PointRecord[] = [];
+  const lines: LineRecord[] = [];
+  let pos = 100;
+  let recNo = 0;
+
+  while (pos + 8 <= bytes.byteLength) {
+    const contentLenBytes = dv.getInt32(pos + 4, false) * 2;
+    pos += 8;
+    if (contentLenBytes < 4 || pos + contentLenBytes > bytes.byteLength) break;
+    recNo++;
+    const st = dv.getInt32(pos, true);
+    if (st === 1 || st === 11 || st === 21) {
+      const e = dv.getFloat64(pos + 4, true);
+      const n = dv.getFloat64(pos + 12, true);
+      const h = st === 11 && contentLenBytes >= 28 ? dv.getFloat64(pos + 20, true) : null;
+      points.push({ name: `P${recNo}`, e, n, h, code: layerName, description: '' });
+    } else if (st === 3 || st === 5 || st === 13 || st === 15) {
+      const numParts = dv.getInt32(pos + 36, true);
+      const numPts = dv.getInt32(pos + 40, true);
+      const partStarts: number[] = [];
+      let p = pos + 44;
+      for (let i = 0; i < numParts; i++) {
+        partStarts.push(dv.getInt32(p, true));
+        p += 4;
+      }
+      const allPts: [number, number, number | null][] = [];
+      for (let i = 0; i < numPts; i++) {
+        allPts.push([dv.getFloat64(p, true), dv.getFloat64(p + 8, true), null]);
+        p += 16;
+      }
+      for (let i = 0; i < numParts; i++) {
+        const start = partStarts[i];
+        const end = i + 1 < numParts ? partStarts[i + 1] : numPts;
+        const coords = allPts.slice(start, end);
+        if (coords.length >= 2) lines.push({ layer: layerName, coords, closed: st === 5 || st === 15 });
+      }
+    }
+    pos += contentLenBytes;
+  }
+  return { format: 'Shapefile', points, lines };
+}

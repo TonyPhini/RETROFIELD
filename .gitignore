@@ -1,0 +1,17 @@
+/target
+.DS_Store
+*.rgis.bak
+/retrofield-data
+apps/retrofield/node_modules
+apps/retrofield/dist
+graphify-out/
+
+# compilazione PlatformIO del ponte ESP32
+/hardware/esp32-bridge/.pio/
+
+# dati di Tony esportati da Koofr: mai nel repository
+Esportazioni_Koofr/
+
+# Impostazioni locali della build (es. VITE_BUG_REPORT_EMAIL): non vanno su GitHub
+.env.local
+*.env.local

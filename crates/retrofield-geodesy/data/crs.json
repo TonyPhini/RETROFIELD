@@ -1,0 +1,297 @@
+{
+  "_nota": "Sistemi di riferimento di RETROFIELD. Le coordinate si salvano in gradi WGS84 (come RustGIS); questi sistemi servono a mostrare, inserire ed esportare. Lo stesso file lo usano la libreria Rust (proj4rs) e l'app (proj4js). I parametri dei datum storici sono quelli ufficiali EPSG, scelti per regione come fa EPSG; accuracy_m è l'accuratezza dichiarata da EPSG per quella trasformazione. Le varianti seguono le aree d'uso ufficiali EPSG per l'Italia (bbox o poligono 'area'); quella senza bbox né area vale altrove. Diversamente da PROJ senza indicazioni di area, non si usano i parametri di paesi vicini (es. ED50 della Francia nel Nord-Ovest).",
+  "_nota_codici": "Dal 12/11/2026 RDN2008 / UTM usa i codici EPSG con assi Est-Nord (7791, 7792). 6707 e 6708 sono le varianti Nord-Est dello stesso sistema (stessi numeri, ordine degli assi diverso nel registro EPSG): restano leggibili nei progetti vecchi tramite legacy_codes.",
+  "legacy_codes": { "6707": 7791, "6708": 7792, "6709": 7793, "6875": 7794 },
+  "systems": [
+    {
+      "code": 4326,
+      "name": "WGS84 (lon/lat)",
+      "short": "WGS84",
+      "geographic": true,
+      "proj": "+proj=longlat +datum=WGS84 +no_defs",
+      "datum": null
+    },
+    {
+      "code": 7791,
+      "name": "RDN2008 / UTM zone 32N",
+      "short": "RDN2008 UTM 32N",
+      "proj": "+proj=utm +zone=32 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs",
+      "datum": "rdn2008"
+    },
+    {
+      "code": 7792,
+      "name": "RDN2008 / UTM zone 33N",
+      "short": "RDN2008 UTM 33N",
+      "proj": "+proj=utm +zone=33 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs",
+      "datum": "rdn2008"
+    },
+    {
+      "code": 7793,
+      "name": "RDN2008 / UTM zone 34N",
+      "short": "RDN2008 UTM 34N",
+      "proj": "+proj=utm +zone=34 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs",
+      "datum": "rdn2008"
+    },
+    {
+      "code": 7794,
+      "name": "RDN2008 / Italy zone (Fuso Italia)",
+      "short": "RDN2008 Italia",
+      "proj": "+proj=tmerc +lat_0=0 +lon_0=12 +k=0.9985 +x_0=7000000 +y_0=0 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs",
+      "datum": "rdn2008"
+    },
+    {
+      "code": 3003,
+      "name": "Monte Mario / Gauss-Boaga Fuso Ovest (Zone 1)",
+      "short": "Gauss-Boaga Ovest",
+      "proj": "+proj=tmerc +lat_0=0 +lon_0=9 +k=0.9996 +x_0=1500000 +y_0=0 +ellps=intl +towgs84={towgs84} +units=m +no_defs",
+      "datum": "monte_mario"
+    },
+    {
+      "code": 3004,
+      "name": "Monte Mario / Gauss-Boaga Fuso Est (Zone 2)",
+      "short": "Gauss-Boaga Est",
+      "proj": "+proj=tmerc +lat_0=0 +lon_0=15 +k=0.9996 +x_0=2520000 +y_0=0 +ellps=intl +towgs84={towgs84} +units=m +no_defs",
+      "datum": "monte_mario"
+    },
+    {
+      "code": 25832,
+      "name": "ETRS89 / UTM zone 32N",
+      "short": "ETRS89 UTM 32N",
+      "proj": "+proj=utm +zone=32 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs",
+      "datum": "etrs89"
+    },
+    {
+      "code": 25833,
+      "name": "ETRS89 / UTM zone 33N",
+      "short": "ETRS89 UTM 33N",
+      "proj": "+proj=utm +zone=33 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs",
+      "datum": "etrs89"
+    },
+    {
+      "code": 25834,
+      "name": "ETRS89 / UTM zone 34N",
+      "short": "ETRS89 UTM 34N",
+      "proj": "+proj=utm +zone=34 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs",
+      "datum": "etrs89"
+    },
+    {
+      "code": 32632,
+      "name": "WGS84 / UTM zone 32N",
+      "short": "WGS84 UTM 32N",
+      "proj": "+proj=utm +zone=32 +datum=WGS84 +units=m +no_defs",
+      "datum": null
+    },
+    {
+      "code": 32633,
+      "name": "WGS84 / UTM zone 33N",
+      "short": "WGS84 UTM 33N",
+      "proj": "+proj=utm +zone=33 +datum=WGS84 +units=m +no_defs",
+      "datum": null
+    },
+    {
+      "code": 32634,
+      "name": "WGS84 / UTM zone 34N",
+      "short": "WGS84 UTM 34N",
+      "proj": "+proj=utm +zone=34 +datum=WGS84 +units=m +no_defs",
+      "datum": null
+    },
+    {
+      "code": 23032,
+      "name": "ED50 / UTM zone 32N",
+      "short": "ED50 UTM 32N",
+      "proj": "+proj=utm +zone=32 +ellps=intl +towgs84={towgs84} +units=m +no_defs",
+      "datum": "ed50"
+    },
+    {
+      "code": 23033,
+      "name": "ED50 / UTM zone 33N",
+      "short": "ED50 UTM 33N",
+      "proj": "+proj=utm +zone=33 +ellps=intl +towgs84={towgs84} +units=m +no_defs",
+      "datum": "ed50"
+    },
+    {
+      "code": 3857,
+      "name": "WGS84 / Web Mercator",
+      "short": "Web Mercator",
+      "proj": "+proj=merc +a=6378137 +b=6378137 +lat_ts=0 +lon_0=0 +x_0=0 +y_0=0 +k=1 +units=m +nadgrids=@null +wktext +no_defs",
+      "datum": null
+    }
+  ],
+  "datums": {
+    "rdn2008": {
+      "name": "RDN2008 (ETRF2000 at epoch 2008.0)",
+      "variants": [
+        {
+          "region": "Italy",
+          "bbox": null,
+          "towgs84": "0,0,0,0,0,0,0",
+          "accuracy_m": 1.0,
+          "epsg": "RDN2008 to WGS 84 (1)",
+          "note": "Trattato come coincidente con WGS84, come fa EPSG. In realtà oggi WGS84 (ITRF corrente) ed ETRF2000 differiscono di circa 0,6-0,7 m per la deriva della placca: conta per i rilievi RTK, non per l'ortofoto."
+        }
+      ]
+    },
+    "etrs89": {
+      "name": "ETRS89",
+      "variants": [
+        {
+          "region": "Europe",
+          "bbox": null,
+          "towgs84": "0,0,0,0,0,0,0",
+          "accuracy_m": 1.0,
+          "epsg": "ETRS89 to WGS 84 (1)",
+          "note": "Trattato come coincidente con WGS84, come fa EPSG (differenza reale sotto il metro)."
+        }
+      ]
+    },
+    "ed50": {
+      "name": "ED50",
+      "variants": [
+        {
+          "region": "Sardinia",
+          "bbox": [
+            8.08,
+            38.82,
+            9.89,
+            41.31
+          ],
+          "towgs84": "-97,-103,-120,0,0,0,0",
+          "accuracy_m": 44.0,
+          "epsg": "ED50 to WGS 84 (10)",
+          "note": "Trasformazione approssimata: per misure servono i grigliati IGM."
+        },
+        {
+          "region": "Sicily",
+          "bbox": null,
+          "towgs84": "-97,-88,-135,0,0,0,0",
+          "accuracy_m": 35.0,
+          "epsg": "ED50 to WGS 84 (11)",
+          "note": "Trasformazione approssimata: per misure servono i grigliati IGM.",
+          "area": [
+            [
+              12.3,
+              37.55
+            ],
+            [
+              12.3,
+              38.25
+            ],
+            [
+              13.0,
+              38.3
+            ],
+            [
+              14.0,
+              38.15
+            ],
+            [
+              15.5,
+              38.35
+            ],
+            [
+              15.62,
+              38.3
+            ],
+            [
+              15.62,
+              38.0
+            ],
+            [
+              15.4,
+              37.2
+            ],
+            [
+              15.25,
+              36.6
+            ],
+            [
+              14.3,
+              36.6
+            ],
+            [
+              12.4,
+              37.4
+            ]
+          ]
+        },
+        {
+          "region": "Mainland Italy",
+          "bbox": null,
+          "towgs84": "-87,-98,-121,0,0,0,0",
+          "accuracy_m": 10.0,
+          "epsg": "ED50 to WGS 84 (1)",
+          "note": "Trasformazione approssimata: per misure servono i grigliati IGM."
+        }
+      ]
+    },
+    "monte_mario": {
+      "name": "Monte Mario (Roma 1940)",
+      "variants": [
+        {
+          "region": "Sardinia",
+          "bbox": [
+            8.08,
+            38.82,
+            9.89,
+            41.31
+          ],
+          "towgs84": "-168.6,-34,38.6,-0.374,-0.679,-1.379,-9.48",
+          "accuracy_m": 4.0,
+          "epsg": "Monte Mario to WGS 84 (2) (EPSG:1662)",
+          "note": "Parametri Helmert a 7 parametri EPSG per la Sardegna (±4 m); accuratezza centimetrica con grigliati IGM."
+        },
+        {
+          "region": "Sicily",
+          "bbox": null,
+          "towgs84": "-50.2,-50.4,84.8,-0.69,-2.012,0.459,-28.08",
+          "accuracy_m": 4.0,
+          "epsg": "Monte Mario to WGS 84 (3) (EPSG:1664)",
+          "note": "Parametri Helmert a 7 parametri EPSG per la Sicilia (±4 m); accuratezza centimetrica con grigliati IGM.",
+          "area": [
+            [12.3, 37.55],
+            [12.3, 38.25],
+            [13.0, 38.3],
+            [14.0, 38.15],
+            [15.5, 38.35],
+            [15.62, 38.3],
+            [15.62, 38.0],
+            [15.4, 37.2],
+            [15.25, 36.6],
+            [14.3, 36.6],
+            [12.4, 37.4]
+          ]
+        },
+        {
+          "region": "Mainland Italy",
+          "bbox": null,
+          "towgs84": "-104.1,-49.1,-9.9,0.971,-2.917,0.714,-11.68",
+          "accuracy_m": 4.0,
+          "epsg": "Monte Mario to WGS 84 (4) (EPSG:1660)",
+          "note": "Parametri Helmert a 7 parametri EPSG per l'Italia peninsulare (±4 m); accuratezza centimetrica con grigliati IGM."
+        }
+      ]
+    }
+  },
+  "epoch": {
+    "_nota": "Dalla posizione del GPS (WGS84 di oggi = ITRF2020 all'epoca della misura) a RDN2008 (ETRF2000). Trasformazione di Helmert a 14 parametri EPSG:10586, convenzione position vector, su GRS80. Unita: mm, mas, ppb e loro variazioni annue.",
+    "epsg": "EPSG:10586",
+    "t0": 2015.0,
+    "t_mm": [53.8, 51.8, -82.2],
+    "r_mas": [2.106, 12.74, -20.592],
+    "s_ppb": 2.25,
+    "dt_mm": [0.1, 0.0, -1.7],
+    "dr_mas": [0.081, 0.49, -0.792],
+    "ds_ppb": 0.11
+  },
+  "geoid": {
+    "_nota": "EGM2008 ritagliato sull'Italia (tools/make_geoid.py): egm2008_italia.bin, int16 little-endian, righe da sud a nord, N = offset_m + valore/1000.",
+    "name": "EGM2008",
+    "file": "egm2008_italia.bin",
+    "west": 6.0,
+    "south": 35.0,
+    "step_deg": 0.041666666666666664,
+    "cols": 313,
+    "rows": 301,
+    "offset_m": 40.0
+  }
+}

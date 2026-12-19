@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-spp-connect"
+description = "Enables the spp_connect command without any pre-configured scope."
+commands.allow = ["spp_connect"]
+
+[[permission]]
+identifier = "deny-spp-connect"
+description = "Denies the spp_connect command without any pre-configured scope."
+commands.deny = ["spp_connect"]

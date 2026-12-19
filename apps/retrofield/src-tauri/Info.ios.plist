@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Aggiunte all'Info.plist dell'app iOS: i testi delle richieste di permesso,
+     l'accesso in HTTP ai server in rete locale (il server di sync sul Mac) e la cartella
+     dei documenti visibile nell'app File. -->
+<plist version="1.0">
+<dict>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>RETROFIELD uses your location to show you on the map and to record points, lines and polygons.</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>RETROFIELD connects to an external GNSS receiver through the Bluetooth bridge.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>RETROFIELD uses the camera to attach photos to the features you record.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>RETROFIELD can attach photos from your library to features.</string>
+	<!-- Cartella dell'app visibile in File → Sul mio iPhone → RETROFIELD: esportazioni (Exports)
+	     e copie di sicurezza si prendono anche a mano. -->
+	<key>UIFileSharingEnabled</key>
+	<true/>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<true/>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>RETROFIELD connects to the sync server and to GNSS receivers on your local network.</string>
+</dict>
+</plist>

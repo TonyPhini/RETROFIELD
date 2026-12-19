@@ -1,0 +1,40 @@
+[package]
+name = "retrofield-app"
+description = "RETROFIELD: l'app da campo per i progetti RustGIS (iOS, Android, desktop)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+# staticlib per iOS, cdylib per Android, rlib per il desktop.
+name = "retrofield_app"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+percent-encoding = "2.3.2"
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls"] }
+rgis-core = { path = "../../../crates/rgis-core" }
+retrofield-sync = { path = "../../../crates/retrofield-sync" }
+retrofield-gnss = { path = "../../../crates/retrofield-gnss" }
+retrofield-export = { path = "../../../crates/retrofield-export" }
+rusqlite = { version = "0.37", features = ["bundled"] }
+tauri-plugin-device = { path = "../../../plugins/tauri-plugin-device" }
+btleplug = "0.13"
+futures = "0.3"
+tokio = { version = "1", features = ["sync", "time", "net", "io-util"] }
+uuid = "1"
+serde.workspace = true
+serde_json.workspace = true
+tauri = { version = "2", features = [] }
+
+[features]
+# Ispettore web (Safari → Sviluppo su iPhone, chrome://inspect su Android) anche nelle build di
+# rilascio installate sul telefono: `npx tauri ios build --export-method debugging --features inspector`.
+# Le build di sviluppo (`tauri ios dev`, `tauri android dev`) lo hanno sempre.
+inspector = ["tauri/devtools"]
+
+[target.'cfg(target_os = "ios")'.dependencies]
+objc2 = "0.6"
