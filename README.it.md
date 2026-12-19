@@ -17,8 +17,7 @@
 
 **App da campo per i progetti [RustGIS](https://github.com/opengeos/RustGIS)**: si scarica
 un progetto `.rgis` sul telefono, si rilevano punti, linee e poligoni anche senza rete, con
-schede, foto e GPS, e poi si sincronizza con l'ufficio. È l'idea di Mergin Maps / QField, ma
-per RustGIS e scritta in Rust.
+schede, foto e GPS, e poi si sincronizza con l'ufficio. Pensata per RustGIS e scritta in Rust.
 
 > Stato: prototipo, versione 0.3.4 (novembre 2026). Il motore di sincronizzazione è collaudato;
 > l'app gira nel browser, su iPhone (provata su iPhone 14 Pro Max, con sync su WebDAV) e su

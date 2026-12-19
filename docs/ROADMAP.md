@@ -39,7 +39,7 @@ dell'iPhone non basta.
 topografi e geologi); scheda madre con le figlie (UT → reperti e sacchetti); esportazione verso
 il template GNA.
 
-**5. Funzioni da QField e Mergin Maps**: campi condizionali, più foto per elemento, modifica
+**5. Moduli e lavoro di squadra**: campi condizionali, più foto per elemento, modifica
 dei vertici e aggancio, misure di distanze e aree, ricerca e filtri, WMS/WFS, stampa in PDF,
 QR per i sacchetti; squadre e permessi, cronologia delle versioni sul web, sync selettiva.
 
@@ -64,16 +64,16 @@ LiDAR; linea di ricerca in Rust sull'affinamento delle pose.
 
 # Dettaglio per argomento
 
-Funzioni raccolte dalle app di riferimento (da ottobre 2026). Le priorità di partenza erano
+Funzioni previste (da ottobre 2026). Le priorità di partenza erano
 quelle della ricognizione archeologica; l'ordine dentro ogni gruppo è indicativo.
 
-## Da Mergin Maps (progetto e squadra)
+## Progetto e squadra
 - squadra e permessi per progetto (chi legge, chi modifica), inviti;
 - cronologia delle versioni con le differenze, ritorno a una versione precedente;
 - pagina web del server: progetti, versioni, foto, scaricamento del .rgis;
 - sincronizzazione selettiva (solo alcuni layer o senza foto).
 
-## Da QField (rilievo e moduli)
+## Rilievo e moduli
 - ~~mappe offline~~ fatto (ottobre 2026): tile viste salvate, «scarica l'area» fino a 4000 tile,
   ingrandimento delle tile salvate senza rete. Manca: file PMTiles/MBTiles propri, ortofoto regionali.
   ⚠️ OSM vieta lo scaricamento massivo (solo cache delle tile viste); per Esri vanno verificate le

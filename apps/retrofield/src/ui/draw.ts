@@ -88,7 +88,7 @@ export function findSnapVertex(center: { lng: number; lat: number }, maxPx = 18)
   return best;
 }
 
-// --- disegno con il mirino (come Mergin Maps) ------------------------------
+// --- disegno con il mirino ------------------------------------------------
 
 export function chooseLayerToAdd() {
   if (!current) return toast('Open a project first');

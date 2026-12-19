@@ -1,4 +1,4 @@
-//! Server di sincronizzazione di RETROFIELD (l'equivalente del server di Mergin Maps).
+//! Server di sincronizzazione di RETROFIELD.
 //!
 //! ```text
 //! retrofield-server [--data DIR] [--host 127.0.0.1] [--port 8787] [--web DIR]

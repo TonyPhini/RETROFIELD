@@ -18,8 +18,7 @@
 
 **A field companion for [RustGIS](https://github.com/opengeos/RustGIS) projects.** Take an
 `.rgis` project to the field on a phone, record points, lines and polygons with forms, photos and
-GPS — offline — and sync the edits back to the office. The idea of Mergin Maps / QField, built for
-RustGIS and written in Rust.
+GPS — offline — and sync the edits back to the office. Built for RustGIS and written in Rust.
 
 > **Status: working prototype, version 0.3.4 (November 2026).** The sync engine is tested; the app
 > runs in the browser, on iPhone (tested on an iPhone 14 Pro Max, syncing through WebDAV) and on
@@ -159,7 +158,7 @@ Building the iPhone and Android apps is described (in Italian) in
 - [docs/GEODESIA_SENSORI.md](docs/GEODESIA_SENSORI.md) — CRS, GNSS RTK, LiDAR, accuracy
 - [docs/BANCA_DATI.md](docs/BANCA_DATI.md) — the archaeological survey database
 - [docs/ROADMAP.md](docs/ROADMAP.md) — what is missing: a summary first, then details
-  (topography, geology, LiDAR, photogrammetry, QField/Mergin Maps features, tracking)
+  (topography, geology, LiDAR, photogrammetry, forms and teamwork, tracking)
 - [CONTRIBUTING.md](CONTRIBUTING.md) — how to contribute
 
 ## License

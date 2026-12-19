@@ -1,8 +1,8 @@
 # RETROFIELD – architettura
 
-RETROFIELD è l'app da campo per i progetti **RustGIS** (`.rgis`): semplice come Mergin Maps,
-potente come QField, con veste grafica 1-bit ad alto contrasto stile Khimaira leggibile sotto il sole.
-RustGIS resta il programma desktop (il "QGIS" della coppia); RETROFIELD porta lo stesso
+RETROFIELD è l'app da campo per i progetti **RustGIS** (`.rgis`), semplice da usare,
+con veste grafica 1-bit ad alto contrasto stile Khimaira leggibile sotto il sole.
+RustGIS resta il programma desktop; RETROFIELD porta lo stesso
 progetto sul telefono (iPhone e Android), lo fa modificare offline e lo risincronizza.
 
 ```
@@ -177,9 +177,8 @@ il plugin di sync sarà di tipo `"runtime": "process"` (programma locale, non in
 
 ## Progetti nuovi dal telefono
 
-Come in Mergin Maps si crea un progetto dall'app, ma con più controllo: in Mergin il progetto
-nato sul telefono ha un solo layer di punti e lo schema si cambia in QGIS; qui modelli, layer,
-campi e liste di valori si gestiscono sul telefono.
+Il progetto si può creare dall'app: modelli, layer, campi e liste di valori si gestiscono sul
+telefono.
 
 - **Nuovo progetto** (Progetti → Nuovo progetto): nome, modello e sistema di riferimento. Modelli
   in `apps/retrofield/src/newproject.ts` (novembre 2026): *Topographic survey*, *Point survey*,
@@ -195,7 +194,7 @@ campi e liste di valori si gestiscono sul telefono.
 - **Moduli**: le liste di valori diventano menu a tendina, gli intervalli si controllano al
   salvataggio; i campi `data` e `rilevatore` si compilano da soli negli elementi nuovi.
 - **Banca dati**: i dati stanno dentro il `.rgis`, come fa RustGIS; il sync li fonde elemento per
-  elemento (il lavoro che in Mergin fa il GeoPackage). RustGIS sa leggere anche i GeoPackage: per
+  elemento. RustGIS sa leggere anche i GeoPackage: per
   layer molto grandi o per scambiare dati con QGIS si potranno usare più avanti.
 - **Formato di riferimento: RustGIS 0.4.** Le parti fisse del progetto ricalcano un progetto
   creato da RustGIS 0.4 stesso; le liste di valori stanno in `layer.design.domains` (`Coded`,
@@ -214,7 +213,7 @@ uno dei due può finire nei conflitti (succede solo per le modifiche di struttur
 - tocco su un elemento → scheda; se sotto il dito ce ne sono più di uno, elenco tra cui scegliere;
 - moduli dai campi: testo, intero, decimale, sì/no, liste di valori e intervalli, con controllo dei valori;
 - campi foto: testo chiamato `foto`, `foto_…`, `foto2` (o `photo…`), con scatto dalla fotocamera o scelta dalla galleria;
-- aggiunta di punti, linee, poligoni con il mirino (come Mergin), modifica della geometria, eliminazione;
+- aggiunta di punti, linee, poligoni con il mirino, modifica della geometria, eliminazione;
 - GPS con precisione, pulsante «To GPS» mentre si disegna; ricevitore GNSS esterno (BLE o rete),
   NTRIP, misura con regola di accettazione;
 - rilievo topografico: codici e linee automatiche, tabella dei punti, nome del prossimo punto,
