@@ -186,7 +186,7 @@ telefono.
   *Geological survey* (strutture, stazioni, campioni, contatti, unità), *Empty*; il profilo scelto
   mette in cima i suoi modelli. I layer «Design points» e «Design lines» non sono nei modelli: si
   creano al primo import di punti o linee.
-  Il progetto parte dalla posizione GPS con lo sfondo satellitare di Esri (online) e
+  Il progetto parte dalla posizione GPS con lo sfondo satellitare di Esri (solo online: le sue condizioni d'uso non permettono di salvarlo nel telefono) e
   OpenStreetMap in alternativa.
 - **Layer e campi** (Layer → Modifica layer e campi): layer di punti, linee o poligoni; campi
   testo, intero, decimale, sì/no, foto; liste di valori e intervalli. Un campo aggiunto riceve un

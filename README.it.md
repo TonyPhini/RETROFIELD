@@ -55,7 +55,7 @@ schede, foto e GPS, e poi si sincronizza con l'ufficio. Pensata per RustGIS e sc
 | App iPhone (Tauri) | ✅ versione autonoma provata su iPhone |
 | Banca dati della ricognizione allineata al GNA (MOPR, RCG, MOSI), codici con l'anno, collegamenti dalla posizione | ✅ [docs/BANCA_DATI.md](docs/BANCA_DATI.md) |
 | App Android | 🟡 funziona sull'emulatore (tasti del volume e Keystore provati); da provare su un telefono vero |
-| Sfondo satellitare online (Esri) nei progetti nuovi | ✅ |
+| Sfondo satellitare online (Esri, solo con la rete: non si salva per l'uso offline) nei progetti nuovi | ✅ |
 | Sistemi di riferimento (RDN2008/ETRS89/WGS84 UTM, ED50): coordinate, vai a coordinate | ✅ verificati contro PROJ al decimo di mm |
 | Catalogo mondiale: circa 3.600 sistemi EPSG proiettati in metri, cambi di datum ufficiali per area, ricerca per codice o nome | ✅ ogni sistema verificato contro PROJ 9.8 entro 1 mm, nell'app e in Rust |
 | Geoidi caricati da file (GTX, ISG 1.0/2.0), usati dove coprono il punto | ✅ verificati contro PROJ; 🟡 da provare sul telefono |

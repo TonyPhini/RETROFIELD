@@ -7,7 +7,9 @@
 // risponde con la copia salvata o, se manca, la scarica e la salva.
 //
 // OpenStreetMap vieta lo scaricamento massivo (tile usage policy): per OSM solo la cache
-// delle tile viste. Per gli altri sfondi l'area scaricabile ha un limite di tile.
+// delle tile viste. Le immagini di Esri (World Imagery) sono solo online: le condizioni d'uso
+// di Esri non permettono di salvarle per l'uso offline, quindi non passano dalla cache e non si
+// scaricano. Per gli altri sfondi l'area scaricabile ha un limite di tile.
 
 import * as maplibregl from 'maplibre-gl';
 
@@ -73,6 +75,28 @@ export function isOsm(url: string) {
   return /openstreetmap\.org/.test(url);
 }
 
+/// Sfondi solo online: non si salvano nel telefono (condizioni d'uso di Esri).
+export function isOnlineOnly(url: string) {
+  return /(^|[/.])arcgis(online)?\.com\//i.test(url);
+}
+
+/// Toglie dal telefono le tile e le aree salvate di sfondi solo online (copie fatte dalle
+/// versioni precedenti, quando anche Esri passava dalla cache).
+export async function purgeOnlineOnly() {
+  const s = (await db()).transaction('tiles', 'readwrite').objectStore('tiles');
+  await new Promise<void>((resolve, reject) => {
+    const req = s.openCursor();
+    req.onsuccess = () => {
+      const c = req.result;
+      if (!c) return resolve();
+      if (isOnlineOnly(String(c.key))) c.delete();
+      c.continue();
+    };
+    req.onerror = () => reject(req.error);
+  });
+  for (const a of await areas.all()) if (isOnlineOnly(a.url)) await run('areas', 'readwrite', (st) => st.delete(a.id));
+}
+
 export function tileUrl(template: string, z: number, x: number, y: number) {
   return template.replace('{z}', String(z)).replace('{x}', String(x)).replace('{y}', String(y));
 }
@@ -108,6 +132,7 @@ export async function downloadArea(
   onProgress: (done: number, total: number) => void,
   signal: AbortSignal,
 ): Promise<OfflineArea> {
+  if (isOnlineOnly(area.url) || isOsm(area.url)) throw new Error('This basemap cannot be downloaded for offline use');
   const list = [...tilesIn(area.bbox, area.minZoom, area.maxZoom)];
   let done = 0;
   let bytes = 0;
@@ -176,6 +201,9 @@ async function fromParent(url: string): Promise<ArrayBuffer | null> {
 /// Le tile passano da qui: prima la copia salvata, poi la rete (e la copia si salva), infine
 /// senza rete una tile dei livelli sopra ingrandita.
 export function registerProtocol() {
+  purgeOnlineOnly().catch(() => {
+    /* niente da togliere o archivio non disponibile */
+  });
   maplibregl.addProtocol(PROTOCOL, async (params, abort) => {
     const url = params.url.slice(PROTOCOL.length + 3);
     const saved = await getTile(url).catch(() => undefined);
@@ -199,6 +227,7 @@ export function registerProtocol() {
 
 /// L'indirizzo da dare a MapLibre per uno sfondo che passa dalla cache.
 export function cached(template: string) {
+  if (isOnlineOnly(template)) return template;
   if (!templates.has(template)) {
     const re = template
       .replace(/[.*+?^$()|[\]\\]/g, '\\$&')

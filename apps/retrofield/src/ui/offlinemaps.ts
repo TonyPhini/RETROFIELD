@@ -4,6 +4,7 @@ import {
   countTiles,
   downloadArea,
   formatBytes,
+  isOnlineOnly,
   isOsm,
   MAX_AREA_TILES,
   storageUsed,
@@ -46,8 +47,10 @@ export async function showOfflineMaps() {
     ${
       !src
         ? '<p class="muted">Choose a basemap first (Layers → Basemap).</p>'
-        : isOsm(src.url)
-          ? '<p class="warn">OpenStreetMap does not allow bulk downloads: only the tiles you look at are kept. Switch to the satellite basemap to download an area.</p>'
+        : isOnlineOnly(src.url)
+          ? '<p class="warn">The Esri satellite basemap is online only: its terms of use do not allow saving it on the device. For work without a connection, import your own map below (for example a drone or regional orthophoto with an open licence).</p>'
+          : isOsm(src.url)
+          ? '<p class="warn">OpenStreetMap does not allow bulk downloads: only the tiles you look at are kept. For a whole area, import your own map below.</p>'
           : `<div class="field"><label for="om-zoom">Detail up to zoom<small id="om-count"></small></label><select id="om-zoom">${zooms
               .map((z) => `<option value="${z}"${z === Math.min(18, zooms[zooms.length - 1]) ? ' selected' : ''}>${z}${z >= 18 ? ' (single finds)' : z >= 16 ? ' (fields)' : ''}</option>`)
               .join('')}</select></div>

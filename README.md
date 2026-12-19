@@ -65,7 +65,7 @@ GPS — offline — and sync the edits back to the office. Built for RustGIS and
 | Map, layers, forms with value lists and ranges, crosshair drawing, GPS, photos, conflict review | ✅ |
 | Create projects on the phone (templates, layers, fields, value lists), RustGIS 0.4/0.5 compatible | ✅ checked with the RustGIS 0.5 CLI |
 | Standalone iPhone app (Tauri) | ✅ |
-| Offline maps: viewed tiles kept, area download, upscaled tiles when offline; label fonts inside the app (labels show with no network) | ✅ |
+| Offline maps: viewed tiles kept, area download (not for the Esri satellite basemap, which is online only), upscaled tiles when offline; label fonts inside the app (labels show with no network) | ✅ |
 | Automatic backup of the open project as `.rgis` in the Exports folder (Files app on iPhone) | 🟡 built, to be tested on the phone |
 | Coordinate reference systems (RDN2008/ETRS89/WGS84 UTM, ED50), go-to coordinates | ✅ checked against PROJ 9.8 (max 0.065 mm) |
 | Worldwide CRS catalogue: about 3,600 EPSG projected systems in metres, official datum shifts by area, search by code or name | ✅ each system checked against PROJ 9.8 within 1 mm, in the app and in Rust |

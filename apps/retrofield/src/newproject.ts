@@ -630,7 +630,7 @@ function isAuto(name: string) {
   return name === AUTO_DATE_FIELD || name === AUTO_AUTHOR_FIELD;
 }
 
-/// Sfondi del progetto: il satellite di Esri acceso, OpenStreetMap in alternativa.
+/// Sfondi del progetto: il satellite di Esri acceso (solo online), OpenStreetMap in alternativa.
 /// Sono sfondi online: per l'uso offline servono fonti che lo permettono (docs/ARCHITETTURA.md).
 const TILES = [
   {

@@ -58,7 +58,8 @@ LiDAR; linea di ricerca in Rust sull'affinamento delle pose.
 - licenza: MIT per codice e documentazione dal 19/12/2026 (prima Apache-2.0 e CC BY 4.0);
   repository pubblico dal 19/12/2026, citazione in `CITATION.cff`;
 - sezione «GeoCAT» più sotto scritta solo dal titolo del forum: serve il testo dell'annuncio;
-- condizioni d'uso offline delle immagini Esri prima di usarle in lavori pubblicati.
+- immagini Esri solo online dal 19/12/2026 (non si salvano né si scaricano); per l'uso offline
+  mappe proprie in PMTiles/MBTiles.
 
 ---
 
@@ -76,8 +77,8 @@ quelle della ricognizione archeologica; l'ordine dentro ogni gruppo è indicativ
 ## Rilievo e moduli
 - ~~mappe offline~~ fatto (ottobre 2026): tile viste salvate, «scarica l'area» fino a 4000 tile,
   ingrandimento delle tile salvate senza rete. Manca: file PMTiles/MBTiles propri, ortofoto regionali.
-  ⚠️ OSM vieta lo scaricamento massivo (solo cache delle tile viste); per Esri vanno verificate le
-  condizioni d'uso offline prima di usarlo in lavori pubblicati;
+  ⚠️ OSM vieta lo scaricamento massivo (solo cache delle tile viste); Esri solo online dal
+  19/12/2026 (né cache né scaricamento, per le sue condizioni d'uso);
 - moduli: campi visibili a condizione, vincoli, valori predefiniti calcolati, numerazione
   automatica (reperti, sacchetti), più foto per elemento, schizzo sulla foto;
 - relazioni tra layer: UT → reperti, UR → transetti (scheda madre con le figlie);
