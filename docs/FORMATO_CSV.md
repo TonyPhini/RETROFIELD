@@ -13,6 +13,11 @@ Versione del 23 dicembre 2026. Serve anche allo scambio con openrustgnss, che le
   vanno bene anche punto e virgola o tabulazione, con la virgola decimale.
 - Le colonne si riconoscono dal nome, in qualsiasi ordine, maiuscole o minuscole. Servono solo
   `easting` e `northing`; una colonna sconosciuta si ignora.
+- Un testo con virgole o virgolette va tra virgolette, con le virgolette interne raddoppiate (RFC 4180).
+  Niente a capo dentro un campo. Una riga che comincia con `#` o `//` è un commento: un punto chiamato
+  `#1` va scritto `"#1"`.
+- BOM e fine riga (LF o CRLF) non contano; RETROFIELD scrive senza BOM, con CRLF. Le colonne che mancano
+  in fondo a una riga valgono vuote.
 - Un valore che non si conosce si lascia **vuoto**, mai 0.
 - Le precisioni sono a **1 σ**. Un programma che le dà al 95 % deve prima ridurle.
 - Tutte le quote sono **del punto a terra**, già tolte palina e centro di fase.
@@ -58,7 +63,11 @@ ha letto lascia la colonna vuota.
   loro qualità, nel sistema del progetto. I campi che mancano al layer si aggiungono. Come rilevatore
   resta il nome del file, così le linee automatiche non si uniscono a quelle misurate da altri.
 - Un punto già misurato non si sovrascrive: se il nome c'è già, si salta o si importa come `nome_2`.
-- Il sistema si prende da `epsg`, senza chiederlo. Con sistemi diversi nello stesso file non importa.
+- Il sistema si prende da `epsg`, senza chiederlo. Con sistemi diversi nello stesso file non importa, e
+  vale anche se `epsg` manca solo in alcune righe. Se è vuoto in tutte, l'app chiede il sistema.
+- Una soluzione (`gnss_sol`) che non conosce resta com'è, in minuscolo. Le regole di qualità non si
+  riapplicano.
+- La stazione base si scrive solo nella colonna `base`: una riga a sé entrerebbe come punto misurato.
 - Un valore impossibile (numero sbagliato, σ negativa, ora senza `Z`, covarianza non valida o di
   un'altra unità) **non si salva** e l'app dice quale. Il punto si importa lo stesso.
 - Se `gnss_sh` o `gnss_sv` mancano ma c'è la covarianza, si ricavano da lì.
