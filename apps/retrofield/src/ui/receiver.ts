@@ -5,6 +5,7 @@ import { invoke } from '../invoke';
 import { type Attr, type Layer } from '../rgis';
 import { formatCoords, geoidUndulation } from '../geodesy';
 import * as G from '../gnss';
+import { QUALITY_FIELDS, utcTime } from '../pointquality';
 import { getSecret, SECRET, secureStorage, setSecret } from '../secrets';
 
 import { currentCrs } from './coords';
@@ -155,12 +156,17 @@ export function receiverElevation(hEll: number | null, hMsl: number | null, lon:
   return h == null ? null : Math.round(h * 1000) / 1000;
 }
 
+/// Nessuna qualità: un punto rimisurato non tiene i valori della misura di prima.
+const NO_QUALITY: Record<string, Attr> = Object.fromEntries(QUALITY_FIELDS.map((f) => [f.name, 'Null' as Attr]));
+
 function qualityAttrs(q: {
   solution: string; sigmaH: number | null; sigmaV: number | null; satellites: number; pdop: number | null; epochs: number;
-  spreadH: number | null; age: number | null;
+  spreadH: number | null; age: number | null; hEll: number | null; time: number; date?: G.Fix['date']; station: string | null;
 }): Record<string, Attr> {
   const f = (v: number | null, d = 3): Attr => (v == null ? 'Null' : { Float: Math.round(v * 10 ** d) / 10 ** d });
+  const time = utcTime(q.time, q.date);
   return {
+    ...NO_QUALITY,
     gnss_sol: { Text: q.solution },
     gnss_sh: f(q.sigmaH),
     gnss_sv: f(q.sigmaV),
@@ -171,12 +177,15 @@ function qualityAttrs(q: {
     gnss_age: f(q.age, 1),
     gnss_ant: { Text: G.antennaLabel(gnss.antenna) },
     gnss_corr: gnss.ntrip?.state === 'streaming' ? { Text: `${gnss.caster.host}/${gnss.caster.mountpoint}` } : 'Null',
+    h_ell: f(q.hEll),
+    time_utc: time ? { Text: time } : 'Null',
+    base: q.station ? { Text: q.station } : 'Null',
   };
 }
 
 /// Qualità di un'epoca sola (la dispersione non c'è).
 export function fixQuality(f: G.Fix) {
-  return qualityAttrs({ solution: f.solution, sigmaH: G.sigmaH(f), sigmaV: f.sigma_alt, satellites: f.satellites, pdop: f.pdop, epochs: 1, spreadH: null, age: f.age });
+  return qualityAttrs({ solution: f.solution, sigmaH: G.sigmaH(f), sigmaV: f.sigma_alt, satellites: f.satellites, pdop: f.pdop, epochs: 1, spreadH: null, age: f.age, hEll: f.h_ell, time: f.time, date: f.date, station: f.station });
 }
 
 /// Qualità di una media di epoche.
@@ -186,7 +195,7 @@ export function averageQuality(a: G.Average) {
 
 /// Punto preso col GPS del telefono: si scrive, così dopo non sembra un punto del ricevitore.
 export function phoneQuality(accuracy: number): Record<string, Attr> {
-  return { gnss_sol: { Text: 'phone' }, gnss_sh: { Float: Math.round(accuracy * 10) / 10 } };
+  return { ...NO_QUALITY, gnss_sol: { Text: 'phone' }, gnss_sh: { Float: Math.round(accuracy * 10) / 10 } };
 }
 
 function onReceiverFix(raw: G.Fix) {
@@ -797,8 +806,9 @@ function parseGgaToFix(line: string): G.Fix | null {
   const h_ell = h_msl != null && geoid != null ? h_msl + geoid : null;
   const diff_age = f[13] ? Number(f[13]) : null;
   const station = f[14] ? f[14].trim() || null : null;
+  const [, hh, mm, ss] = f[1].match(/^(\d\d)(\d\d)(\d\d(?:\.\d+)?)$/) ?? [];
   return {
-    time: Date.now() / 1000,
+    time: hh ? Number(hh) * 3600 + Number(mm) * 60 + Number(ss) : (Date.now() / 1000) % 86400,
     lat,
     lon,
     h_ell,

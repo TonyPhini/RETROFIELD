@@ -469,7 +469,7 @@ function showOffsetCapture() {
       // La precisione del ricevitore è quella della stazione, non del punto: su distanza e
       // azimut presi a mano non si sa nulla, e scriverla farebbe sembrare il punto buono al centimetro.
       pendingQuality: station
-        ? { ...(station.fix ? fixQuality(station.fix) : {}), gnss_sol: { Text: 'offset' }, gnss_sh: 'Null', gnss_sv: 'Null' }
+        ? { ...(station.fix ? fixQuality(station.fix) : {}), gnss_sol: { Text: 'offset' }, gnss_sh: 'Null', gnss_sv: 'Null', h_ell: 'Null' }
         : null,
     });
     closeSheet();

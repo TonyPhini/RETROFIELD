@@ -73,7 +73,7 @@ GPS — offline — and sync the edits back to the office. Built for RustGIS and
 | Geoid grids loaded from file (GTX, ISG 1.0/2.0), used where they cover the point | ✅ checked against PROJ; 🟡 to be tried on the phone |
 | Auto-filled codes, easting/northing/elevation, areas; CSV export in the project CRS | ✅ |
 | Archaeological survey database aligned with the Italian national standard (GNA: MOPR, RCG, MOSI) | ✅ |
-| Exports for QGIS and CAD: GeoPackage (all layers, 3D points), DXF R12 (layer per code, name and elevation labels, 3D linework), LandXML 1.2, PENZD points CSV | ✅ files checked with GDAL and the LandXML schema; 🟡 not yet exported from the phone |
+| Exports for QGIS and CAD: GeoPackage (all layers, 3D points), DXF R12 (layer per code, name and elevation labels, 3D linework), LandXML 1.2, PENZD points CSV, points CSV with the quality of every measurement ([format, in Italian](docs/FORMATO_CSV.md)) | ✅ files checked with GDAL and the LandXML schema; 🟡 not yet exported from the phone |
 | Import of points and lines: DXF (including GeoMax Zenith 20 / X-PAD exports), CSV/TXT from total stations and GNSS, as design points to stake out or as control points | ✅ tested on a real Zenith 20 DXF; 🟡 on the phone, to be tried with a file from the controller |
 | External RTK GNSS: NMEA reading, solution quality, averaging, acceptance rules (`retrofield-gnss`, `retrofield gnss` command) | ✅ library |
 | External RTK GNSS in the app: BLE bridge (ESP32 firmware in `hardware/esp32-bridge`), receiver over the network (TCP), measure with a rule, quality fields | 🟡 tested with a simulated receiver, bridge not yet on hardware |

@@ -982,6 +982,81 @@ await step('GNSS Skyplot, SNR chart, NMEA logger, Eccentric Offset & CAD Paralle
   check(/Parallel line saved/.test(await toast()), `cad offset: ${await toast()}`);
 });
 
+await step('exchange CSV: points measured with another program keep their quality, and go out the same', async () => {
+  const survey = () =>
+    ev(async () => {
+      const load = (u: string) => import(u);
+      const { fromWgs84, projectCrs } = await load('/src/geodesy.ts');
+      const S = await load('/src/ui/state.ts');
+      const l = S.activeMap().layers.find((l: any) => l.name === 'Survey points');
+      const crs = projectCrs(S.current.local);
+      return {
+        crs,
+        even: l.dataset.features.every((f: any) => f.attrs.length === l.dataset.fields.length),
+        lines: S.activeMap().layers.find((l: any) => l.name === 'Linework').dataset.features.length,
+        points: l.dataset.features.map((f: any) => {
+          const c = fromWgs84(crs, f.geometry.Point.x, f.geometry.Point.y);
+          return { x: c.x, y: c.y, ...Object.fromEntries(l.dataset.fields.map((x: any, i: number) => [x.name, f.attrs[i] === 'Null' ? null : Object.values(f.attrs[i])[0]])) };
+        }),
+      };
+    });
+  const before = await survey();
+  const taken = before.points[0].name;
+  // Lo stesso posto in UTM/WGS84: il file dice il suo sistema, il progetto ne ha un altro.
+  const header = 'name,easting,northing,elevation,code,description,gnss_sol,gnss_sh,gnss_sat,h_ell,time_utc,base,cov_ee,cov_en,cov_nn,epsg';
+  const rows = [
+    `${taken},291000.111,4641000.222,50.5,MU7,"muro, è alto",Fix,0.0085,19,98.6,2024-12-28T09:10:11.4Z,AQUI,0.000036,0.000012,0.000036,32633`,
+    'XP2,291005.000,4641001.000,50.6,MU7,,fix,0.009,18,98.7,2024-12-28T09:11:11Z,AQUI,,,,32633',
+    'XP3,291009.000,4641001.000,50.7,QT,,float,0.2,9,98.8,28/12/2024,AQUI,,,,32633',
+  ];
+  const open = async (name: string, lines: string[]) => {
+    writeFileSync(join(tmp, name), [header, ...lines].join('\r\n'));
+    await click('#btn-layers');
+    await click('#btn-import-pts', 400);
+    await (await p.$('#ip-file'))!.uploadFile(join(tmp, name));
+    await sleep(600);
+  };
+  await open('mixed.csv', [rows[1], rows[2].replace(/32633$/, '7792')]);
+  check(/different systems/.test(await text('#ip-info')) && (await ev(() => document.querySelector<HTMLButtonElement>('#ip-go')!.disabled)), `mixed systems accepted: ${await text('#ip-info')}`);
+  await closeAll();
+
+  await open('xpad.csv', rows);
+  const info = await text('#ip-info');
+  check(/Coordinates in WGS 84|Coordinates in WGS84/.test(info) && /gnss_sh.*h_ell.*cov_nn/.test(info) && /time_utc is not like/.test(info), `info: ${info}`);
+  check(await ev(() => document.querySelector<HTMLElement>('#ip-crs-field')!.hidden && document.querySelector<HTMLSelectElement>('#ip-target')!.value === 'survey'), 'the file says its system and quality, but the app still asks');
+  await click('#ip-go', 600);
+  check(await ev(() => !document.querySelector('[data-choice="overwrite"]')), 'a measured point can be overwritten from a file');
+  await click('[data-choice="rename"]', 1200);
+  check(/3 points imported/.test(await toast()), `import: ${await toast()}`);
+  const after = await survey();
+  const got = after.points.slice(-3);
+  check(after.even && after.points.length === before.points.length + 3, `points ${before.points.length} → ${after.points.length}`);
+  check(JSON.stringify(after.points.slice(0, -3).map((q: any) => [q.name, q.x, q.y])) === JSON.stringify(before.points.map((q: any) => [q.name, q.x, q.y])), 'points already measured have changed');
+  const [a, , c] = got;
+  check(a.name === `${taken}_2` && a.code === 'MU' && a.line === '7' && a.description === 'muro, è alto', `names and codes: ${JSON.stringify(a)}`);
+  check(a.gnss_sol === 'fix' && a.gnss_sh === 0.0085 && a.gnss_sat === 19 && a.h_ell === 98.6 && a.time_utc === '2024-12-28T09:10:11.4Z' && a.base === 'AQUI' && a.cov_en === 0.000012 && a.date === '2024-12-28' && a.surveyor === 'xpad.csv', `quality: ${JSON.stringify(a)}`);
+  check(c.time_utc === null && c.gnss_sol === 'float', `third point: ${JSON.stringify(c)}`);
+  check(got.every((q: any) => Math.hypot(q.x - q.easting, q.y - q.northing) < 0.001), `coordinates: ${JSON.stringify(got)}`);
+  check(after.lines === before.lines + 1, `the wall of the file: ${before.lines} → ${after.lines} lines`);
+
+  // In uscita: stessi punti, stessa qualità, nel sistema del progetto.
+  await click('#btn-projects', 800);
+  await ev(() => document.querySelector<HTMLElement>('[data-gis="points"]')!.click());
+  await sleep(1000);
+  check(/Points CSV with quality downloaded/.test(await toast()), `export: ${await toast()}`);
+  const out = await ev(async () => {
+    const load = (u: string) => import(u);
+    const S = await load('/src/ui/state.ts');
+    const { projectCrs } = await load('/src/geodesy.ts');
+    const file = (await load('/src/export.ts')).projectPointsCsv(S.current.local, projectCrs(S.current.local));
+    const r = (await load('/src/pointsio.ts')).parsePoints(await file.text());
+    return { name: file.name, epsg: r.epsg, n: r.points.length, last: r.points.slice(-3) };
+  });
+  check(out.epsg === after.crs && out.n === after.points.length, `exported ${out.n} points in EPSG:${out.epsg}`);
+  check(out.last[0].quality.cov_en === 0.000012 && out.last[0].quality.time_utc === a.time_utc && out.last[0].code === 'MU7' && Math.abs(out.last[0].e - a.easting) < 0.0011, `exported: ${JSON.stringify(out.last[0])}`);
+  await closeAll();
+});
+
 await step('remove a project (hold to confirm)', async () => {
   await click('#btn-projects', 800);
   const key = (await projects()).find((x) => x.title === 'Second')!.key;
@@ -1120,6 +1195,7 @@ await step('receiver: bad positions are refused, by every button', async () => {
   check(good.n === n0 + 1, `good point not saved: ${await info()}`);
   check(localized(good.shift), `not localized: ${good.shift}`);
   check(good.a.gnss_sol === 'fix' && good.a.gnss_ep === 5 && good.a.gnss_age === 1 && good.a.gnss_spr === 0, `quality: ${JSON.stringify(good.a)}`);
+  check(good.a.h_ell === 298 && good.a.base === 'E2E' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$/.test(good.a.time_utc), `height, base, time: ${JSON.stringify(good.a)}`);
 
   // La mappa segue il GPS: «Here» senza «To GPS» è lo stesso una posizione del ricevitore.
   await click('#btn-gps', 700);

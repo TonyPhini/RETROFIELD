@@ -4,7 +4,10 @@
 // - CSV PENZD in uscita;
 // - LandXML 1.2 (CgPoints) in uscita, letto da Civil 3D, GeoMax X-PAD Office, Leica Infinity,
 //   Trimble Business Center.
+// - CSV di scambio con la qualità di ogni punto (docs/FORMATO_CSV.md), in entrata e in uscita.
 // Senza interfaccia: verificato da scripts/check-pointsio.ts.
+
+import { QUALITY_FIELDS, qualityColumns, readQuality, type Quality } from './pointquality.ts';
 
 export interface PointRecord {
   name: string;
@@ -13,6 +16,8 @@ export interface PointRecord {
   h: number | null;
   code: string;
   description: string;
+  /// Precisione, soluzione, ora, base… se il file le ha (nomi in pointquality.ts).
+  quality?: Quality;
 }
 
 /// Ordine delle colonne. P = nome, E = est, N = nord, Z = quota, D = codice (e descrizione dopo).
@@ -27,6 +32,10 @@ export interface ParsedPoints {
   /// Ordine usato: dall'intestazione («header») o quello scelto/riconosciuto.
   order: ColumnOrder | 'header';
   header: string[] | null;
+  /// Il sistema scritto nella colonna `epsg`; «mixed» se le righe non sono d'accordo.
+  epsg?: number | 'mixed';
+  /// Valori di qualità non salvati, e perché.
+  notes?: string[];
 }
 
 const NAMES: Record<'p' | 'e' | 'n' | 'z' | 'code' | 'desc', RegExp> = {
@@ -126,6 +135,10 @@ export function parsePoints(text: string, order: ColumnOrder = 'auto'): ParsedPo
     used = o;
   }
 
+  const quality = used === 'header' ? qualityColumns(first) : [];
+  const epsgAt = used === 'header' ? first.findIndex((c) => /^epsg$/i.test(c)) : -1;
+  const systems = new Set<number>();
+  const left = new Map<string, number>();
   let auto = 0;
   for (const { l, i } of body) {
     const c = split(l, delimiter);
@@ -147,9 +160,25 @@ export function parsePoints(text: string, order: ColumnOrder = 'auto'): ParsedPo
       code = m[1];
       description = [m[2], description].filter(Boolean).join(' ');
     }
-    points.push({ name: name.trim(), e, n, h, code: code.trim(), description: description.trim() });
+    const point: PointRecord = { name: name.trim(), e, n, h, code: code.trim(), description: description.trim() };
+    if (quality.length) {
+      const q = readQuality(c, quality, (s) => num(s, delimiter));
+      if (Object.keys(q.quality).length) point.quality = q.quality;
+      for (const why of q.left) left.set(why, (left.get(why) ?? 0) + 1);
+    }
+    if (epsgAt >= 0) systems.add(num(c[epsgAt], delimiter) ?? 0);
+    points.push(point);
   }
-  return { points, skipped, delimiter, order: used, header: isHeader ? first : null };
+  const notes = [...left].map(([why, n]) => `${why} (${n} point${n === 1 ? '' : 's'}, value left out)`);
+  // Senza geoide un programma scrive la quota ellissoidica in tutte e due le colonne.
+  const both = points.filter((p) => p.h != null && typeof p.quality?.h_ell === 'number');
+  if (both.length && both.every((p) => Math.abs(p.h! - (p.quality!.h_ell as number)) < 0.001))
+    notes.push('elevation and h_ell are the same: these heights are ellipsoidal, not above sea level');
+  const out: ParsedPoints = { points, skipped, delimiter, order: used, header: isHeader ? first : null };
+  if (notes.length) out.notes = notes;
+  if (systems.size > 1) out.epsg = 'mixed';
+  else if (systems.size === 1 && !systems.has(0)) out.epsg = [...systems][0];
+  return out;
 }
 
 /// Quanti punti hanno l'est più grande del nord: in UTM (emisfero nord) vuol dire quasi sempre
@@ -169,6 +198,20 @@ export function toPenzd(points: PointRecord[]): string {
       .map((p) => [csvField(p.name), f3(p.e), f3(p.n), p.h == null ? '' : f3(p.h), csvField(p.code), ...(p.description ? [csvField(p.description)] : [])].join(','))
       .join('\r\n') + '\r\n'
   );
+}
+
+/// CSV di scambio: intestazione, coordinate, qualità di ogni punto e sistema (docs/FORMATO_CSV.md).
+/// Le colonne ci sono sempre tutte; quello che non si sa resta vuoto.
+export function toPointsCsv(points: PointRecord[], epsg: number): string {
+  // Un punto sta su una riga sola: un a capo in una descrizione diventa uno spazio.
+  const text = (s: string) => csvField(s.replace(/\s*[\r\n]+\s*/g, ' '));
+  const header = ['name', 'easting', 'northing', 'elevation', 'code', 'description', ...QUALITY_FIELDS.map((f) => f.name), 'epsg'];
+  const rows = points.map((p) => [
+    text(p.name), f3(p.e), f3(p.n), p.h == null ? '' : f3(p.h), text(p.code), text(p.description),
+    ...QUALITY_FIELDS.map((f) => (p.quality?.[f.name] == null ? '' : text(String(p.quality[f.name])))),
+    String(epsg),
+  ]);
+  return [header, ...rows].map((r) => r.join(',')).join('\r\n') + '\r\n';
 }
 
 const xml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[c]!);

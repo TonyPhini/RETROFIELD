@@ -4,7 +4,9 @@
 
 /// Una posizione del ricevitore, come la manda retrofield_gnss::Fix.
 export interface Fix {
+  /// Secondi dall'inizio del giorno UTC, e la data (anno, mese, giorno) se il ricevitore la dà.
   time: number;
+  date?: [number, number, number] | null;
   lat: number;
   lon: number;
   h_ell: number | null;
@@ -109,6 +111,10 @@ export interface Average {
   age: number | null;
   pdop: number | null;
   satellites: number;
+  /// Ora dell'ultima epoca e stazione di riferimento.
+  time: number;
+  date: [number, number, number] | null;
+  station: string | null;
 }
 
 const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
@@ -131,6 +137,7 @@ export function average(fixes: Fix[]): Average | null {
   const pd = allOf(fixes, (f) => f.pdop);
   const ages = fixes.map((f) => f.age).filter((a): a is number => a != null);
   const h = he ?? hm;
+  const last = fixes[fixes.length - 1];
   const spreadV = h && Math.sqrt(mean(h.map((x) => (x - mean(h)) ** 2)));
   return {
     epochs: fixes.length,
@@ -146,6 +153,9 @@ export function average(fixes: Fix[]): Average | null {
     age: ages.length ? Math.max(...ages) : null,
     pdop: pd && mean(pd),
     satellites: Math.min(...fixes.map((f) => f.satellites)),
+    time: last.time,
+    date: last.date ?? null,
+    station: last.station,
   };
 }
 

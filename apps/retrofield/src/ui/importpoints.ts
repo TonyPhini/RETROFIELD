@@ -1,8 +1,10 @@
 import { fromVertices, nextFeatureId, type Attr, type Layer } from '../rgis';
-import { addLayer as addProjectLayer, DESIGN_LAYER, DESIGN_LINES_LAYER, TOPO, TOPO_LAYERS } from '../newproject';
+import { addField, addLayer as addProjectLayer, AUTO_AUTHOR_FIELD, AUTO_DATE_FIELD, DESIGN_LAYER, DESIGN_LINES_LAYER, TOPO, TOPO_LAYERS } from '../newproject';
 import { crsSystem, fromWgs84, projectCrs, SYSTEMS, toWgs84 } from '../geodesy';
 import { CATASTO_READY, cassiniToWgs84, nearestCatastoOrigin, parsePregeoDat } from '../catasto';
+import { QUALITY_FIELDS } from '../pointquality';
 import { COLUMN_ORDERS, parsePoints, swappedShare, type ColumnOrder, type ParsedPoints } from '../pointsio';
+import { parseCode } from '../topo';
 import { decodeDxf, parseDxf, type LineRecord, type ParsedDxf } from '../dxfin';
 import { parseGeoJson, parseGsi, parseLandXml, parseProjectCsv, parseShapefileSet, unpackZip, type ParsedSurveyFile } from '../formats';
 
@@ -13,14 +15,15 @@ import { layerByName } from './links';
 import { map } from './map';
 import { choose, closeSheet, openSheet, toast } from './sheet';
 import { activeMap, current } from './state';
-import { attrOf, setAttr } from './survey';
+import { attrOf, mm, setAttr, updateLinework } from './survey';
 
 // --- import di punti e linee già rilevati (DXF, CSV/TXT di stazione totale, GNSS o CAD) -------
 //
-// Due destinazioni: «Design points» (da picchettare) oppure «Control points» con le coordinate
-// note (per la localizzazione: poi si misurano col GNSS dalla scheda, «Geometry»).
+// Destinazioni: «Design points» (da picchettare), «Control points» con le coordinate note (per la
+// localizzazione: poi si misurano col GNSS dalla scheda, «Geometry») e, se il file dice con che
+// qualità sono stati misurati, «Survey points» (rilievo fatto con un altro programma).
 
-type Target = 'design' | 'control';
+type Target = 'design' | 'control' | 'survey';
 
 const ORDER_LABEL: Record<ColumnOrder, string> = {
   auto: 'Automatic (header, or P E N Z D)',
@@ -41,7 +44,7 @@ export function showImportPoints() {
   const sheet = openSheet(
     `<div class="sheet-head"><div><div class="eyebrow">Points from a file</div><h2>Import points</h2></div>
       <button class="icon-btn" data-close>${icon('x')}</button></div>
-    <p class="muted">DXF, LandXML (.xml), Leica GSI (.gsi), Shapefile (the .zip, or .shp, .dbf and .prj chosen together), GeoJSON (.geojson), a CSV exported by RETROFIELD, or CSV/TXT from a total station/GNSS: points and lines imported as Design or Control points.</p>
+    <p class="muted">DXF, LandXML (.xml), Leica GSI (.gsi), Shapefile (the .zip, or .shp, .dbf and .prj chosen together), GeoJSON (.geojson), a CSV exported by RETROFIELD, or CSV/TXT from a total station/GNSS: points and lines imported as Design or Control points, or as Survey points if the file has their quality.</p>
     <label class="btn wide">${icon('plus')} Choose a file…<input type="file" multiple accept=".dxf,.xml,.gsi,.zip,.shp,.shx,.dbf,.prj,.cpg,application/zip,.geojson,.json,.csv,.txt,.pts,.xyz,text/plain,text/csv,text/xml,application/xml,application/geo+json,application/json,image/vnd.dxf,application/dxf" hidden id="ip-file"></label>
     <div id="ip-body" hidden>
       <div class="field" id="ip-order-field"><label for="ip-order">Columns</label><select id="ip-order">${COLUMN_ORDERS.map((o) => `<option value="${o}">${esc(ORDER_LABEL[o])}</option>`).join('')}</select></div>
@@ -67,13 +70,32 @@ export function showImportPoints() {
   const order = $<HTMLSelectElement>('#ip-order', sheet);
   const crs = $<HTMLSelectElement>('#ip-crs', sheet);
   // Se il file dice in che sistema è, non si chiede (e non si può sbagliare a scegliere).
-  const fileCrs = () => structured?.crs ?? Number(crs.value);
+  const declared = () => {
+    if (structured) return structured.crs ?? null;
+    const s = typeof parsed?.epsg === 'number' ? crsSystem(parsed.epsg) : undefined;
+    return s && !s.geographic ? s.code : null;
+  };
+  const fileCrs = () => declared() ?? Number(crs.value);
   const render = () => {
-    $('#ip-crs-field', sheet).hidden = target.value === 'control' || structured?.crs != null;
     if (dxf) parsed = { points: dxf.points, skipped: [], delimiter: '', order: 'header', header: null };
     else if (structured) parsed = { points: structured.points, skipped: [], delimiter: '', order: 'header', header: null };
     else parsed = parsePoints(text, order.value as ColumnOrder);
     const p = parsed;
+    // Punti già misurati: si possono mettere nel rilievo solo se il file ne dice la qualità.
+    const measured = p.points.some((x) => x.quality);
+    if (measured && !survey.isConnected) {
+      target.prepend(survey);
+      target.value = 'survey';
+    } else if (!measured) survey.remove();
+    $('#ip-control-note', sheet).hidden = target.value !== 'control';
+    $('#ip-crs-field', sheet).hidden = target.value === 'control' || declared() != null;
+    const kept = QUALITY_FIELDS.filter((f) => p.points.some((x) => x.quality?.[f.name] != null)).map((f) => f.name);
+    const system = declared();
+    const warnings = [
+      ...(p.epsg === 'mixed' ? ['The points are in different systems (column epsg): split the file'] : []),
+      ...(typeof p.epsg === 'number' && system == null ? [`The file says EPSG:${p.epsg}, which is not a metric system RETROFIELD knows: choose it below`] : []),
+      ...(p.notes ?? []),
+    ];
     const extraLines = dxf?.lines ?? structured?.lines ?? [];
     const swapped = crsSystem(fileCrs())?.name.includes('UTM') && swappedShare(p.points) > 0.5;
     const how = dxf
@@ -81,21 +103,24 @@ export function showImportPoints() {
       : structured
         ? `${structured.format}${structured.lines.length ? ` · ${structured.lines.length} lines` : ''}`
         : p.order === 'header'
-          ? `columns from the header (${p.header!.join(', ')})`
+          ? `columns from the header (${p.header!.filter((c) => !kept.includes(c.trim().toLowerCase())).join(', ')})`
           : `columns ${ORDER_LABEL[p.order as ColumnOrder]}`;
     const linesNote = extraLines.length && target.value === 'control' ? '<br><span class="warn">Lines go only into Design lines: choose «Design points» to import them too.</span>' : '';
     $('#ip-info', sheet).innerHTML = `<b>${p.points.length} points</b> in ${esc(fileName)} · ${esc(how)}${
       p.skipped.length ? ` · ${p.skipped.length} lines skipped (first: line ${p.skipped[0].line})` : ''
     }${swapped ? `<br><span class="warn">Easting is larger than northing: ${dxf || structured ? 'check the CRS of the file' : 'the E and N columns look swapped. Try P, N, E, Z'}.</span>` : ''}${
-      structured?.crs != null ? `<br>Coordinates in ${esc(crsSystem(structured.crs)?.name ?? `EPSG:${structured.crs}`)}` : ''
+      system != null ? `<br>Coordinates in ${esc(crsSystem(system)?.name ?? `EPSG:${system}`)}` : ''
+    }${kept.length ? `<br>${target.value === 'survey' ? 'Quality' : 'Quality, kept only in “Survey points”'}: ${esc(kept.join(', '))}` : ''}${
+      warnings.map((w) => `<br><span class="warn">${esc(w)}.</span>`).join('')
     }${structured?.note ? `<br><span class="warn">${esc(structured.note)}.</span>` : ''}${linesNote}`;
     $('#ip-preview', sheet).innerHTML = p.points
       .slice(0, 6)
       .map((r) => `<tr><td><b>${esc(r.name)}</b></td><td>${esc(r.code)}</td><td class="num">${r.e.toFixed(3)}</td><td class="num">${r.n.toFixed(3)}</td><td class="num">${r.h == null ? '' : r.h.toFixed(3)}</td></tr>`)
       .join('');
-    $<HTMLButtonElement>('#ip-go', sheet).disabled = !p.points.length && !(extraLines.length && target.value === 'design');
+    $<HTMLButtonElement>('#ip-go', sheet).disabled = p.epsg === 'mixed' || (!p.points.length && !(extraLines.length && target.value === 'design'));
   };
   const target = $<HTMLSelectElement>('#ip-target', sheet);
+  const survey = new Option('Survey points, with their quality', 'survey');
   $<HTMLInputElement>('#ip-file', sheet).onchange = async (ev) => {
     const picked = [...((ev.target as HTMLInputElement).files ?? [])];
     // Di uno Shapefile si scelgono anche i file accanto: conta il `.shp`.
@@ -150,22 +175,19 @@ export function showImportPoints() {
   };
   order.onchange = render;
   crs.onchange = render;
-  target.onchange = () => {
-    const control = target.value === 'control';
-    $('#ip-control-note', sheet).hidden = !control;
-    render();
-  };
+  target.onchange = render;
   $('#ip-go', sheet).onclick = async () => {
     if (!parsed) return;
     const t = target.value as Target;
     // Punti d'appoggio: coordinate note così come sono; la geometria provvisoria nel sistema del progetto.
     const code = t === 'control' ? (project ?? Number(crs.value)) : fileCrs();
     // Le coordinate note vanno nel sistema del progetto: se il file dichiara il suo, si convertono.
-    if (t === 'control' && structured?.crs != null && structured.crs !== code && !crsSystem(code)?.geographic)
+    const from = declared();
+    if (t === 'control' && from != null && from !== code && !crsSystem(code)?.geographic)
       parsed = {
         ...parsed,
         points: parsed.points.map((p) => {
-          const ll = toWgs84(structured!.crs!, p.e, p.n);
+          const ll = toWgs84(from, p.e, p.n);
           const c = fromWgs84(code, ll.x, ll.y);
           return { ...p, e: c.x, n: c.y };
         }),
@@ -189,7 +211,7 @@ async function importInto(target: Target, parsed: ParsedPoints, code: number, so
     return nLines;
   }
   const c = map.getCenter();
-  const spec = target === 'design' ? DESIGN_LAYER : TOPO_LAYERS.find((s) => s.name === TOPO.control)!;
+  const spec = target === 'design' ? DESIGN_LAYER : TOPO_LAYERS.find((s) => s.name === (target === 'survey' ? TOPO.points : TOPO.control))!;
   let layer: Layer | undefined = layerByName(spec.name);
   let created = false;
   if (!layer) {
@@ -200,22 +222,57 @@ async function importInto(target: Target, parsed: ParsedPoints, code: number, so
   const byName = new Map(L.dataset.features.map((f) => [String(attrOf(L, f, 'name') ?? '').toUpperCase(), f]));
   const dups = parsed.points.filter((p) => byName.has(p.name.toUpperCase()));
   let overwrite = false;
+  let rename = false;
   if (dups.length) {
     const pick = await choose(`${dups.length} of these points are already in “${L.name}” (${dups.slice(0, 3).map((d) => d.name).join(', ')}${dups.length > 3 ? '…' : ''}).`, [
       { id: 'skip', label: 'Skip them, import the others', primary: true },
-      { id: 'overwrite', label: 'Overwrite them', danger: true },
+      // Un punto misurato non si sovrascrive da un file: due strumenti numerano tutti e due da 1.
+      target === 'survey' ? { id: 'rename', label: `Import them too, as “${dups[0].name}_2”…` } : { id: 'overwrite', label: 'Overwrite them', danger: true },
     ]);
     if (pick == null) return null;
     overwrite = pick === 'overwrite';
+    rename = pick === 'rename';
   }
+  if (target === 'survey')
+    // I progetti di prima e la covarianza non hanno tutti i campi: si aggiungono quelli che servono.
+    for (const f of QUALITY_FIELDS)
+      if (parsed.points.some((p) => p.quality?.[f.name] != null) && !L.dataset.fields.some((x) => x.name === f.name)) addField(L, f);
   // Le linee solo ora: aggiunte prima della domanda, con «Cancel» restavano nel progetto senza
   // essere né salvate né disegnate, e a un secondo import raddoppiavano.
   const nLines = lines.length ? addDesignLines(lines, code, source) : 0;
   let added = 0;
   let updated = 0;
+  const project = projectCrs(current!.local);
   for (const p of parsed.points) {
     const old = byName.get(p.name.toUpperCase());
-    if (old && !overwrite) continue;
+    if (old && !overwrite && !rename) continue;
+    if (target === 'survey') {
+      let name = p.name;
+      for (let k = 2; rename && byName.has(name.toUpperCase()); k++) name = `${p.name}_${k}`;
+      const ll = toWgs84(code, p.e, p.n);
+      const here = project != null && project !== code && !crsSystem(project)?.geographic ? fromWgs84(project, ll.x, ll.y) : { x: p.e, y: p.n };
+      const attrs: Attr[] = L.dataset.fields.map(() => 'Null' as Attr);
+      const entry = parseCode(p.code);
+      setAttr(L, attrs, 'name', name);
+      setAttr(L, attrs, 'code', entry?.code ?? (p.code || null));
+      setAttr(L, attrs, 'line', entry?.line || null);
+      setAttr(L, attrs, 'ctrl', entry?.ctrl || null);
+      setAttr(L, attrs, 'description', p.description || null);
+      setAttr(L, attrs, 'easting', mm(here.x));
+      setAttr(L, attrs, 'northing', mm(here.y));
+      setAttr(L, attrs, 'elevation', p.h);
+      for (const [field, v] of Object.entries(p.quality ?? {})) setAttr(L, attrs, field, v);
+      const day = typeof p.quality?.time_utc === 'string' ? p.quality.time_utc.slice(0, 10) : null;
+      setAttr(L, attrs, AUTO_DATE_FIELD, day);
+      // Il file al posto del rilevatore: dice da dove viene il punto, e tiene le sue linee
+      // separate da quelle misurate con lo stesso codice e numero.
+      setAttr(L, attrs, AUTO_AUTHOR_FIELD, source);
+      const feature = { id: nextFeatureId(L), geometry: { Point: { x: ll.x, y: ll.y } }, attrs };
+      L.dataset.features.push(feature);
+      if (rename) byName.set(name.toUpperCase(), feature);
+      added++;
+      continue;
+    }
     const attrs: Attr[] = old ? [...old.attrs] : L.dataset.fields.map(() => 'Null' as Attr);
     setAttr(L, attrs, 'name', p.name);
     setAttr(L, attrs, 'description', p.description || null);
@@ -255,16 +312,17 @@ async function importInto(target: Target, parsed: ParsedPoints, code: number, so
       }
     }
   }
+  if (target === 'survey') updateLinework();
   await persist();
   await renderProject(false);
   fitImported(code, parsed.points, lines);
-  const skipped = dups.length && !overwrite ? `, ${dups.length} skipped` : '';
+  const skipped = dups.length && !overwrite && !rename ? `, ${dups.length} skipped` : '';
   const crsNote = code !== projectCrs(current!.local) ? ' (converted to the project CRS)' : '';
   toast(
     `${created ? `Layer “${L.name}” created. ` : ''}${added} point${added === 1 ? '' : 's'} imported${updated ? `, ${updated} overwritten` : ''}${skipped}${
       nLines ? `, ${nLines} line${nLines === 1 ? '' : 's'} into “${TOPO.designLines}”` : ''
-    }${target === 'design' ? crsNote : ''}.${
-      target === 'control' ? ' Measure each one: open it → Geometry.' : ' Open one to stake it out.'
+    }${target === 'control' ? '' : crsNote}.${
+      target === 'control' ? ' Measure each one: open it → Geometry.' : target === 'survey' ? ' They are survey points now, with their own quality.' : ' Open one to stake it out.'
     }`,
     7000,
   );

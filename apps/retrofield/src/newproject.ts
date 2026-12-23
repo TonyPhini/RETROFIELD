@@ -9,6 +9,7 @@
 // (apps/retrofield/scripts/check-newproject.ts).
 
 import type { Attr, Field, Layer, Project, RgisMap } from './rgis';
+import { GNSS_FIELDS } from './pointquality.ts';
 import * as V from './vocab.ts';
 
 export type FieldType = 'Text' | 'Integer' | 'Double' | 'Boolean';
@@ -53,20 +54,8 @@ const COORDS: FieldSpec[] = [
   { name: 'elevation', type: 'Double', alias: 'Elevation (m a.s.l.)' },
 ];
 
-/// Qualità della posizione dal ricevitore GNSS esterno: compilati dall'app quando il punto è
-/// misurato col ricevitore (docs/GEODESIA_SENSORI.md §1).
-const GNSS: FieldSpec[] = [
-  { name: 'gnss_sol', type: 'Text', alias: 'GNSS solution' },
-  { name: 'gnss_sh', type: 'Double', alias: 'σH (m)' },
-  { name: 'gnss_sv', type: 'Double', alias: 'σV (m)' },
-  { name: 'gnss_sat', type: 'Integer', alias: 'Satellites' },
-  { name: 'gnss_pdop', type: 'Double', alias: 'PDOP' },
-  { name: 'gnss_ep', type: 'Integer', alias: 'Epochs' },
-  { name: 'gnss_spr', type: 'Double', alias: 'Spread of the epochs (m)' },
-  { name: 'gnss_age', type: 'Double', alias: 'Age of the corrections (s)' },
-  { name: 'gnss_ant', type: 'Text', alias: 'Antenna height' },
-  { name: 'gnss_corr', type: 'Text', alias: 'Corrections source' },
-];
+/// Qualità della posizione dal ricevitore GNSS esterno.
+const GNSS: FieldSpec[] = GNSS_FIELDS;
 
 /// Rilievo topografico (field-to-finish): punti codificati, linee costruite dai codici,
 /// libreria dei codici, registro del picchettamento. I nomi dei layer li usa main.ts.

@@ -2,7 +2,7 @@ import { api, describeTarget, inApp, loadSettings, saveSettings, type Mode as Sy
 import { parseProject } from '../rgis';
 import { PROFILES, type ProfileId } from '../newproject';
 import { projectCrs } from '../geodesy';
-import { outcomeText, projectCsv, projectDxf, projectGeoJson, projectGpkg, projectLandXml, projectPenzd, projectReportHtml, shareFiles } from '../export';
+import { outcomeText, projectCsv, projectDxf, projectGeoJson, projectGpkg, projectLandXml, projectPenzd, projectPointsCsv, projectReportHtml, shareFiles } from '../export';
 import { exportProjectShapefileZip } from '../formats';
 import { files, projects, type LocalProject } from '../store';
 
@@ -137,6 +137,7 @@ export async function showProjects() {
         <button class="link" data-gis="dxf" data-key="${esc(p.key)}">DXF (CAD)</button>
         <button class="link" data-gis="landxml" data-key="${esc(p.key)}">LandXML</button>
         <button class="link" data-gis="penzd" data-key="${esc(p.key)}">Points CSV (PENZD)</button>
+        <button class="link" data-gis="points" data-key="${esc(p.key)}">Points CSV with quality</button>
         <button class="link" data-gis="report" data-key="${esc(p.key)}">Survey Report (HTML/PDF)</button>
         <button class="link danger" data-remove="${esc(p.key)}">Remove</button></div></li>`)
       .join('')}</ul>` : '<p class="muted">No projects yet. Download one from the server or open an .rgis file.</p>'}
@@ -204,7 +205,7 @@ export async function showProjects() {
     b.onclick = async () => {
       const p = await projects.get(b.dataset.key!);
       if (!p) return;
-      const kind = b.dataset.gis as 'gpkg' | 'shp' | 'geojson' | 'dxf' | 'landxml' | 'penzd' | 'report';
+      const kind = b.dataset.gis as 'gpkg' | 'shp' | 'geojson' | 'dxf' | 'landxml' | 'penzd' | 'points' | 'report';
       const label = {
         gpkg: 'GeoPackage',
         shp: 'Shapefile (.zip)',
@@ -212,6 +213,7 @@ export async function showProjects() {
         dxf: 'DXF',
         landxml: 'LandXML',
         penzd: 'Points CSV',
+        points: 'Points CSV with quality',
         report: 'Survey Report',
       }[kind];
       try {
@@ -226,13 +228,15 @@ export async function showProjects() {
               ? projectLandXml(p.local, code)
               : kind === 'penzd'
                 ? projectPenzd(p.local, code)
-                : kind === 'geojson'
-                  ? projectGeoJson(p.local, code)
-                  : kind === 'report'
-                    ? projectReportHtml(p.local, code)
-                    : kind === 'shp'
-                      ? new File([exportProjectShapefileZip(p.local, code, notes).slice()], safeName, { type: 'application/zip' })
-                      : await projectGpkg(p.local, code);
+                : kind === 'points'
+                  ? projectPointsCsv(p.local, code)
+                  : kind === 'geojson'
+                    ? projectGeoJson(p.local, code)
+                    : kind === 'report'
+                      ? projectReportHtml(p.local, code)
+                      : kind === 'shp'
+                        ? new File([exportProjectShapefileZip(p.local, code, notes).slice()], safeName, { type: 'application/zip' })
+                        : await projectGpkg(p.local, code);
         const outcome = outcomeText(await shareFiles([file]), label);
         toast(notes.length ? `${outcome}. Not everything fits in a Shapefile: ${notes.join('; ')}. GeoPackage keeps it all.` : outcome, notes.length ? 12000 : undefined);
       } catch (e) {

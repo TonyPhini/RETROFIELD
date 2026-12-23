@@ -209,7 +209,7 @@ export function startSimulation(center: () => [number, number]) {
     const sv = fixed ? 0.015 : 0.1;
     const sats = simSatellites(t);
     listeners?.fix({
-      time: t,
+      time: (Date.now() / 1000) % 86400,
       lat,
       lon,
       h_ell: 300 + (Math.random() - 0.5) * 0.01,

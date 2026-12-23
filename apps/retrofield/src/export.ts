@@ -11,7 +11,8 @@ import { projectGpkgDoc } from './gisexport';
 import { buildFieldReportHtml } from './report_html';
 import { attrToJs, fieldLabel, layerGeoJSON, type Layer, type Project } from './rgis';
 import { TOPO } from './newproject';
-import { toLandXml, toPenzd, type PointRecord } from './pointsio';
+import { QUALITY_FIELDS, type Quality } from './pointquality';
+import { toLandXml, toPenzd, toPointsCsv, type PointRecord } from './pointsio';
 
 type Pt = { x: number; y: number };
 
@@ -144,6 +145,12 @@ function surveyPoints(project: Project, code: number | null): { record: PointRec
         code: ctrl ? `${codeTxt} ${ctrl}` : codeTxt,
         description: String(get(f, 'description') ?? ''),
       };
+      const quality: Quality = {};
+      for (const { name } of QUALITY_FIELDS) {
+        const v = get(f, name);
+        if (typeof v === 'number' || (typeof v === 'string' && v)) quality[name] = v;
+      }
+      if (Object.keys(quality).length) record.quality = quality;
       out.push({ record, at: p });
     }
   }
@@ -154,6 +161,11 @@ function surveyPoints(project: Project, code: number | null): { record: PointRec
 /// CSV P,E,N,Z,D dei punti del rilievo.
 export function projectPenzd(project: Project, code: number | null): File {
   return new File([toPenzd(projectPoints(project, code))], `${safeName(project.name)}_PENZD.csv`, { type: 'text/csv' });
+}
+
+/// CSV di scambio dei punti del rilievo, con la qualità e il sistema (docs/FORMATO_CSV.md).
+export function projectPointsCsv(project: Project, code: number | null): File {
+  return new File([toPointsCsv(projectPoints(project, code), code!)], `${safeName(project.name)}_points.csv`, { type: 'text/csv' });
 }
 
 /// LandXML 1.2: punti (CgPoints) e linee automatiche (PlanFeatures) dei «Linework».

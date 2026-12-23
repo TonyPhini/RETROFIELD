@@ -37,9 +37,11 @@ ceramici in ricognizione).
   | `gnss_age` | età delle correzioni, la peggiore fra le epoche usate, s |
   | `gnss_ant` | altezza e modello dell'antenna |
   | `gnss_corr` | sorgente delle correzioni (mountpoint NTRIP o base) |
-  | `gnss_datum` | datum ed epoca (es. `ETRF2000@2008.0`) |
-  | `gnss_h_ell`, `gnss_h_orto`, `gnss_geoide` | quote e modello di geoide |
-  | `gnss_ora` | ora GNSS della misura |
+  | `h_ell` | quota ellissoidica del punto a terra, m |
+  | `time_utc` | ora UTC dell'ultima epoca |
+  | `base` | stazione di riferimento, come la dichiara il ricevitore |
+  | `cov_ee` … `cov_uu` | covarianza est, nord, alto in m²: solo da un file ([FORMATO_CSV.md](FORMATO_CSV.md)) |
+  | `gnss_datum`, `gnss_geoide` | datum ed epoca (es. `ETRF2000@2008.0`) e modello di geoide: ancora da fare |
 
 ## 2. Sistema di riferimento del progetto
 

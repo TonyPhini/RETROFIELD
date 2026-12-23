@@ -256,7 +256,8 @@ stessa geometria ma campi diversi finiscono sullo stesso layer; i campi in più 
   codici a un tocco, tasti del volume per misurare, picchettamento di punti e linee, localizzazione;
 - geologia: clinometro col telefono, simboli di giacitura, stereogramma;
 - import di punti e linee (DXF, LandXML, Leica GSI, Shapefile, GeoJSON, il CSV dell'app, CSV/TXT): se il file
-  dice in che sistema è, l'app non lo chiede; esportazioni CSV, Shapefile, GeoJSON, GeoPackage, DXF, LandXML, CSV PENZD;
+  dice in che sistema è, l'app non lo chiede; esportazioni CSV, Shapefile, GeoJSON, GeoPackage, DXF, LandXML, CSV PENZD
+  e CSV con la qualità di ogni punto ([FORMATO_CSV.md](FORMATO_CSV.md));
 - azioni distruttive (cancellare, sovrascrivere, togliere un progetto) confermate tenendo premuto;
 - credenziali di sync e NTRIP nel Keychain (iPhone) o nel Keystore (Android);
 - sincronizzazione con contatore delle modifiche; i conflitti restano salvati finché non si archiviano;
