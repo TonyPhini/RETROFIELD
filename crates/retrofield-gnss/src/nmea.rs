@@ -85,7 +85,8 @@ pub struct Gst {
 pub struct Gsa {
     /// 1 nessuna soluzione, 2 2D, 3 3D.
     pub fix_type: u8,
-    pub used_prns: Vec<u16>,
+    /// I satelliti usati, con la costellazione: lo stesso numero può esserci in più sistemi.
+    pub used: Vec<(&'static str, u16)>,
     pub pdop: Option<f64>,
     pub hdop: Option<f64>,
     pub vdop: Option<f64>,
@@ -227,14 +228,24 @@ fn gst(f: &[&str]) -> Result<Gst, NmeaError> {
 
 fn gsa(f: &[&str]) -> Result<Gsa, NmeaError> {
     // Modo, tipo, 12 satelliti, poi PDOP, HDOP, VDOP (NMEA 4.1 aggiunge l'id del sistema).
-    let used_prns = (3..15)
+    let system = match (f[0].get(..2).unwrap_or(""), field(f, 18)) {
+        ("GN", "1") => Some("GPS"),
+        ("GN", "2") => Some("GLO"),
+        ("GN", "3") => Some("GAL"),
+        ("GN", "4") => Some("BDS"),
+        ("GN", "5") => Some("QZSS"),
+        ("GN", _) => None,
+        (talker, _) => Some(constellation_of(talker)),
+    };
+    let used = (3..15)
         .filter_map(|i| field(f, i).trim().parse::<u16>().ok())
+        .map(|prn| (system.unwrap_or_else(|| constellation_by_number(prn)), prn))
         .collect();
     Ok(Gsa {
         fix_type: field(f, 2)
             .parse()
             .map_err(|_| NmeaError::Field("fix type"))?,
-        used_prns,
+        used,
         pdop: num(f, 15),
         hdop: num(f, 16),
         vdop: num(f, 17),
@@ -249,6 +260,17 @@ fn constellation_of(talker: &str) -> &'static str {
         "GB" | "BD" => "BDS",
         "GQ" => "QZSS",
         _ => "GNSS",
+    }
+}
+
+/// Costellazione dal numero del satellite, per le GSA che non la dicono (NMEA prima della 4.1).
+fn constellation_by_number(prn: u16) -> &'static str {
+    match prn {
+        65..=99 => "GLO",
+        193..=200 => "QZSS",
+        201..=263 | 401..=463 => "BDS",
+        301..=336 => "GAL",
+        _ => "GPS",
     }
 }
 

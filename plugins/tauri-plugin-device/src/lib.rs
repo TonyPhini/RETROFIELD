@@ -53,6 +53,7 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             commands::secret_set,
             commands::secret_delete,
             commands::native_log,
+            commands::local_network,
             commands::spp_list,
             commands::spp_connect,
             commands::spp_write,

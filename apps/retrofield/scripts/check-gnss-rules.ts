@@ -3,6 +3,7 @@
 
 import assert from 'node:assert/strict';
 
+import { isLocalAddress } from '../src/localnet.ts';
 import { average, Occupation, oneEpochProblem, problems, RULES, type Fix } from '../src/gnss_rules.ts';
 
 const [detail, finds, any] = RULES;
@@ -69,3 +70,10 @@ assert.equal(a.age, 4);
 assert.ok(a.spreadH < 1e-6);
 
 console.log('gnss rules: solution, age, PDOP, spread, one epoch OK');
+
+// Permesso di Android 17: si chiede per il ricevitore Wi-Fi e il server in ufficio, non per i caster.
+for (const h of ['192.168.4.1', 'http://192.168.1.10:8787', '10.0.2.2', '172.16.0.5', '172.31.1.1', '169.254.1.1', '100.100.94.8', 'mac.local', 'zenith', 'nas.fritz.box', 'fe80::1', 'http://[fd12:3456::1]:8787'])
+  assert.ok(isLocalAddress(h), h);
+for (const h of ['caster.centipede.fr', 'https://cloud.example.org/remote.php/dav', '8.8.8.8', '172.32.0.1', '100.128.0.1', 'localhost', '127.0.0.1', '2001:db8::1', 'http://[brutto', ''])
+  assert.ok(!isLocalAddress(h), h);
+console.log('local network addresses OK');

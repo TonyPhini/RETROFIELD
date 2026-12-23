@@ -5,6 +5,12 @@ pub struct ShareRequest {
     pub paths: Vec<String>,
 }
 
+/// Permesso per la rete locale (Android 17): concesso, o non serve su questo telefono.
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+pub struct Allowed {
+    pub allowed: bool,
+}
+
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
 pub struct Shared {
     /// Il file è stato davvero mandato o salvato (false se il foglio è stato chiuso).

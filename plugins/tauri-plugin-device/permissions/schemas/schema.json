@@ -307,6 +307,18 @@
           "markdownDescription": "Denies the haptic command without any pre-configured scope."
         },
         {
+          "description": "Enables the local_network command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-local-network",
+          "markdownDescription": "Enables the local_network command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the local_network command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-local-network",
+          "markdownDescription": "Denies the local_network command without any pre-configured scope."
+        },
+        {
           "description": "Enables the mail command without any pre-configured scope.",
           "type": "string",
           "const": "allow-mail",
@@ -487,10 +499,10 @@
           "markdownDescription": "Denies the volume_keys command without any pre-configured scope."
         },
         {
-          "description": "Funzioni native del telefono: esportazione e condivisione file, screenshot, mail, aptica, tasti del volume per misurare, credenziali sicure e registro errori nativi\n#### This default permission set includes:\n\n- `allow-save-export`\n- `allow-share`\n- `allow-screenshot`\n- `allow-mail`\n- `allow-haptic`\n- `allow-volume-keys`\n- `allow-secret-get`\n- `allow-secret-set`\n- `allow-secret-delete`\n- `allow-native-log`\n- `allow-spp-list`\n- `allow-spp-connect`\n- `allow-spp-write`\n- `allow-spp-disconnect`\n- `allow-register-listener`\n- `allow-remove-listener`",
+          "description": "Funzioni native del telefono: esportazione e condivisione file, screenshot, mail, aptica, tasti del volume per misurare, credenziali sicure e registro errori nativi\n#### This default permission set includes:\n\n- `allow-save-export`\n- `allow-share`\n- `allow-screenshot`\n- `allow-mail`\n- `allow-haptic`\n- `allow-volume-keys`\n- `allow-secret-get`\n- `allow-secret-set`\n- `allow-secret-delete`\n- `allow-native-log`\n- `allow-local-network`\n- `allow-spp-list`\n- `allow-spp-connect`\n- `allow-spp-write`\n- `allow-spp-disconnect`\n- `allow-register-listener`\n- `allow-remove-listener`",
           "type": "string",
           "const": "default",
-          "markdownDescription": "Funzioni native del telefono: esportazione e condivisione file, screenshot, mail, aptica, tasti del volume per misurare, credenziali sicure e registro errori nativi\n#### This default permission set includes:\n\n- `allow-save-export`\n- `allow-share`\n- `allow-screenshot`\n- `allow-mail`\n- `allow-haptic`\n- `allow-volume-keys`\n- `allow-secret-get`\n- `allow-secret-set`\n- `allow-secret-delete`\n- `allow-native-log`\n- `allow-spp-list`\n- `allow-spp-connect`\n- `allow-spp-write`\n- `allow-spp-disconnect`\n- `allow-register-listener`\n- `allow-remove-listener`"
+          "markdownDescription": "Funzioni native del telefono: esportazione e condivisione file, screenshot, mail, aptica, tasti del volume per misurare, credenziali sicure e registro errori nativi\n#### This default permission set includes:\n\n- `allow-save-export`\n- `allow-share`\n- `allow-screenshot`\n- `allow-mail`\n- `allow-haptic`\n- `allow-volume-keys`\n- `allow-secret-get`\n- `allow-secret-set`\n- `allow-secret-delete`\n- `allow-native-log`\n- `allow-local-network`\n- `allow-spp-list`\n- `allow-spp-connect`\n- `allow-spp-write`\n- `allow-spp-disconnect`\n- `allow-register-listener`\n- `allow-remove-listener`"
         }
       ]
     }

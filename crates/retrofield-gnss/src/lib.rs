@@ -61,15 +61,88 @@ pub struct SkySat {
     pub used: bool,
 }
 
-/// Mette insieme le frasi di una stessa epoca: la GGA apre l'epoca, GST e GSA la completano.
-/// `feed` restituisce l'epoca precedente quando ne comincia una nuova.
+/// Per quanti secondi vale una σ (GST) quando il ricevitore la manda più di rado della posizione.
+const SIGMA_HOLD: f64 = 5.0;
+/// Lo stesso per i DOP (GSA), che dipendono solo dalla geometria dei satelliti.
+const DOP_HOLD: f64 = 5.0;
+/// Dopo quanti secondi una costellazione che non arriva più esce dallo skyplot.
+const SKY_HOLD: f64 = 15.0;
+const DAY: f64 = 86_400.0;
+
+/// Secondi da `from` a `to` (ore del giorno), anche a cavallo della mezzanotte.
+fn elapsed(from: f64, to: f64) -> f64 {
+    (to - from).rem_euclid(DAY)
+}
+
+fn same_time(a: f64, b: f64) -> bool {
+    (a - b).abs() < 0.005
+}
+
+fn next_day((y, m, d): (u16, u8, u8)) -> (u16, u8, u8) {
+    let leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
+    let last = match m {
+        4 | 6 | 9 | 11 => 30,
+        2 if leap => 29,
+        2 => 28,
+        _ => 31,
+    };
+    match (m, d) {
+        (12, d) if d >= last => (y + 1, 1, 1),
+        (m, d) if d >= last => (y, m + 1, 1),
+        (m, d) => (y, m, d + 1),
+    }
+}
+
+/// L'ultima precisione dichiarata dal ricevitore (GST), con l'epoca e la soluzione a cui vale.
+#[derive(Debug, Clone)]
+struct Precision {
+    time: f64,
+    /// Ora dell'ultima posizione conosciuta quando è arrivata: l'orologio della GST può essere
+    /// spostato rispetto a quello della GGA.
+    at: Option<f64>,
+    solution: Option<Solution>,
+    lat: Option<f64>,
+    lon: Option<f64>,
+    alt: Option<f64>,
+}
+
+#[derive(Debug, Clone)]
+struct Dops {
+    at: Option<f64>,
+    pdop: Option<f64>,
+    hdop: Option<f64>,
+    vdop: Option<f64>,
+}
+
+/// Mette insieme le frasi di una stessa epoca, cioè con la stessa ora, in qualsiasi ordine
+/// arrivino, e la dà appena è completa: chi cammina non resta indietro di un'epoca.
+///
+/// Completa vuol dire con la GGA e, se il ricevitore ne manda una per epoca, con la sua GST. Lo
+/// si impara dalle prime due epoche, che escono all'arrivo della successiva. Una GST più rara
+/// della GGA, o con un'ora un po' diversa, vale per pochi secondi (`SIGMA_HOLD`) e solo finché
+/// la soluzione resta la stessa: la σ di un fix non passa mai a un float.
 #[derive(Debug, Default)]
 pub struct Receiver {
+    /// Ora delle frasi che si stanno raccogliendo.
+    time: Option<f64>,
+    /// La posizione di quest'ora, finché non è stata data.
     current: Option<Fix>,
+    current_gn: bool,
+    has_gga: bool,
+    gst_here: bool,
+    gsa_here: bool,
+    /// Nelle ultime due epoche complete la GST c'era?
+    gst_history: [Option<bool>; 2],
+    precision: Option<Precision>,
+    dops: Option<Dops>,
+    last_gga: Option<(f64, Solution)>,
+    /// Ultima GGA di tutte le costellazioni insieme (GN): finché arriva, le altre si ignorano.
+    last_gn: Option<f64>,
     date: Option<(u16, u8, u8)>,
+    date_time: f64,
     gsv_pending: BTreeMap<String, Vec<SatView>>,
-    gsv_ready: BTreeMap<String, Vec<SatView>>,
-    used_prns: BTreeSet<u16>,
+    gsv_ready: BTreeMap<String, (Option<f64>, Vec<SatView>)>,
+    used: BTreeSet<(&'static str, u16)>,
     /// Frasi scartate (checksum o campi sbagliati): un collegamento disturbato si vede da qui.
     pub rejected: usize,
 }
@@ -79,75 +152,61 @@ impl Receiver {
         Self::default()
     }
 
-    pub fn feed(&mut self, line: &str) -> Option<Fix> {
+    /// Una riga del ricevitore; restituisce le epoche che con questa riga sono complete.
+    pub fn feed(&mut self, line: &str) -> Vec<Fix> {
+        let mut out = Vec::new();
         let sentence = match nmea::parse(line) {
             Ok(s) => s,
-            Err(NmeaError::NotNmea) => return None,
+            Err(NmeaError::NotNmea) => return out,
             Err(_) => {
                 self.rejected += 1;
-                return None;
+                return out;
             }
         };
         match sentence {
-            Sentence::Gga(g) => {
-                let done = self.current.take();
-                self.current = Some(Fix {
-                    time: g.time,
-                    date: self.date,
-                    lat: g.lat,
-                    lon: g.lon,
-                    h_ell: match (g.altitude, g.geoid_separation) {
-                        (Some(a), Some(n)) => Some(a + n),
-                        _ => None,
-                    },
-                    h_msl: g.altitude,
-                    solution: g.solution,
-                    satellites: g.satellites,
-                    hdop: g.hdop,
-                    pdop: None,
-                    vdop: None,
-                    sigma_lat: None,
-                    sigma_lon: None,
-                    sigma_alt: None,
-                    age: g.age,
-                    station: g.station,
-                });
-                done
-            }
+            Sentence::Gga(g) => self.gga(g, line.trim().starts_with("$GN"), &mut out),
             Sentence::Gst(s) => {
-                if let Some(c) = self
-                    .current
-                    .as_mut()
-                    .filter(|c| (c.time - s.time).abs() < 0.005)
-                {
-                    c.sigma_lat = s.sigma_lat;
-                    c.sigma_lon = s.sigma_lon;
-                    c.sigma_alt = s.sigma_alt;
-                }
-                None
+                self.open(s.time, &mut out);
+                let of = if self.has_gga {
+                    self.last_gga.map(|(_, sol)| (s.time, sol))
+                } else {
+                    self.last_gga
+                };
+                self.precision = Some(Precision {
+                    time: s.time,
+                    at: of.map(|(t, _)| t),
+                    solution: of.map(|(_, sol)| sol),
+                    lat: s.sigma_lat,
+                    lon: s.sigma_lon,
+                    alt: s.sigma_alt,
+                });
+                self.gst_here = true;
+                self.give_if_complete(&mut out);
             }
             Sentence::Gsa(a) => {
-                // Più GSA per epoca (una per sistema): conta l'ultima, i DOP sono gli stessi.
-                for p in a.used_prns {
-                    self.used_prns.insert(p);
+                // Più GSA per epoca (una per sistema): i DOP sono gli stessi, i satelliti usati
+                // si sommano. Alla prima di un'epoca nuova l'elenco riparte.
+                if !self.gsa_here {
+                    self.gsa_here = true;
+                    self.used.clear();
                 }
-                if let Some(c) = self.current.as_mut() {
-                    c.pdop = a.pdop.or(c.pdop);
-                    c.vdop = a.vdop.or(c.vdop);
-                    c.hdop = c.hdop.or(a.hdop);
-                }
-                None
+                self.used.extend(a.used);
+                self.dops = Some(Dops {
+                    at: self.time,
+                    pdop: a.pdop,
+                    hdop: a.hdop,
+                    vdop: a.vdop,
+                });
             }
             Sentence::Rmc(r) => {
-                self.date = r.date.or(self.date);
-                if let Some(c) = self
-                    .current
-                    .as_mut()
-                    .filter(|c| (c.time - r.time).abs() < 0.005)
-                {
+                self.open(r.time, &mut out);
+                if r.date.is_some() {
+                    self.date = r.date;
+                    self.date_time = r.time;
+                }
+                if let Some(c) = self.current.as_mut() {
                     c.date = self.date;
                 }
-                None
             }
             Sentence::Other(kind) if kind == "GSV" => {
                 if let Some(g) = nmea::parse_gsv(line) {
@@ -158,41 +217,154 @@ impl Receiver {
                     list.extend(g.sats);
                     if g.msg_num >= g.total_msgs {
                         let done = std::mem::take(list);
-                        self.gsv_ready.insert(g.constellation, done);
+                        self.gsv_ready.insert(g.constellation, (self.time, done));
                     }
                 }
-                None
             }
-            Sentence::Other(_) => None,
-        }
-    }
-
-    /// Istantanea corrente dei satelliti in vista per lo Skyplot.
-    pub fn skyplot(&self) -> Vec<SkySat> {
-        let mut out = Vec::new();
-        for sats in self.gsv_ready.values() {
-            for s in sats {
-                out.push(SkySat {
-                    constellation: s.constellation.clone(),
-                    prn: s.prn,
-                    elevation: s.elevation,
-                    azimuth: s.azimuth,
-                    snr: s.snr,
-                    used: self.used_prns.contains(&s.prn),
-                });
-            }
+            Sentence::Other(_) => {}
         }
         out
     }
 
-    /// L'epoca in corso (completa di quello che è arrivato finora).
-    pub fn current(&self) -> Option<&Fix> {
-        self.current.as_ref()
+    /// Una frase con l'ora: se è un'ora nuova, l'epoca di prima è finita.
+    fn open(&mut self, time: f64, out: &mut Vec<Fix>) {
+        if self.time.is_some_and(|t| same_time(t, time)) {
+            return;
+        }
+        if self.has_gga {
+            self.gst_history = [self.gst_history[1], Some(self.gst_here)];
+        }
+        out.extend(self.close());
+        self.time = Some(time);
+        self.has_gga = false;
+        self.gst_here = false;
+        self.gsa_here = false;
+    }
+
+    fn gga(&mut self, g: nmea::Gga, gn: bool, out: &mut Vec<Fix>) {
+        // Alcuni ricevitori mandano la stessa epoca due volte, GPGGA (solo GPS) e GNGGA (tutte le
+        // costellazioni): vale la seconda.
+        if gn {
+            self.last_gn = Some(g.time);
+        } else if self.last_gn.is_some_and(|t| elapsed(t, g.time) <= 10.0) {
+            return;
+        }
+        self.open(g.time, out);
+        if self.has_gga {
+            if g.solution == Solution::Invalid {
+                // Senza soluzione l'orologio può restare fermo: ogni riga è un'epoca.
+                out.extend(self.close());
+            } else if !gn || self.current_gn || self.current.is_none() {
+                return;
+            }
+        }
+        self.has_gga = true;
+        self.current_gn = gn;
+        self.last_gga = Some((g.time, g.solution));
+        if let Some(p) = self
+            .precision
+            .as_mut()
+            .filter(|p| same_time(p.time, g.time))
+        {
+            // La GST di quest'epoca era arrivata per prima.
+            p.at = Some(g.time);
+            p.solution = Some(g.solution);
+        }
+        // Passata la mezzanotte, finché non arriva la RMC la data è quella del giorno dopo.
+        let date = if g.time + DAY / 2.0 < self.date_time {
+            self.date.map(next_day)
+        } else {
+            self.date
+        };
+        self.current = Some(Fix {
+            time: g.time,
+            date,
+            lat: g.lat,
+            lon: g.lon,
+            h_ell: match (g.altitude, g.geoid_separation) {
+                (Some(a), Some(n)) => Some(a + n),
+                _ => None,
+            },
+            h_msl: g.altitude,
+            solution: g.solution,
+            satellites: g.satellites,
+            hdop: g.hdop,
+            pdop: None,
+            vdop: None,
+            sigma_lat: None,
+            sigma_lon: None,
+            sigma_alt: None,
+            age: g.age,
+            station: g.station,
+        });
+        self.give_if_complete(out);
+    }
+
+    fn give_if_complete(&mut self, out: &mut Vec<Fix>) {
+        let complete = match self.gst_history {
+            [Some(true), Some(true)] => self.gst_here,
+            [Some(_), Some(_)] => true,
+            // Le prime due epoche: non si sa ancora che cosa manda il ricevitore.
+            _ => false,
+        };
+        if complete {
+            out.extend(self.close());
+        }
+    }
+
+    /// L'epoca in corso con la sua precisione, se non è già stata data.
+    fn close(&mut self) -> Option<Fix> {
+        let mut c = self.current.take()?;
+        if let Some(p) = self.precision.as_ref().filter(|p| {
+            p.solution == Some(c.solution) && p.at.is_some_and(|t| elapsed(t, c.time) <= SIGMA_HOLD)
+        }) {
+            c.sigma_lat = p.lat;
+            c.sigma_lon = p.lon;
+            c.sigma_alt = p.alt;
+        }
+        if let Some(d) = self
+            .dops
+            .as_ref()
+            .filter(|d| d.at.is_none_or(|t| elapsed(t, c.time) <= DOP_HOLD))
+        {
+            c.hdop = c.hdop.or(d.hdop);
+            // Il PDOP non può essere più piccolo dell'HDOP: se lo è, è di prima che la
+            // geometria peggiorasse.
+            c.pdop = d.pdop.map(|p| p.max(c.hdop.unwrap_or(p)));
+            c.vdop = d.vdop;
+        }
+        Some(c)
+    }
+
+    /// Istantanea corrente dei satelliti in vista per lo Skyplot.
+    pub fn skyplot(&self) -> Vec<SkySat> {
+        let fresh = |at: Option<f64>| match (at, self.time) {
+            (Some(at), Some(now)) => elapsed(at, now) <= SKY_HOLD,
+            _ => true,
+        };
+        let is_used = |s: &SatView| {
+            self.used.iter().any(|(system, prn)| {
+                *prn == s.prn && (s.constellation == "GNSS" || *system == s.constellation)
+            })
+        };
+        self.gsv_ready
+            .values()
+            .filter(|(at, _)| fresh(*at))
+            .flat_map(|(_, sats)| sats)
+            .map(|s| SkySat {
+                constellation: s.constellation.clone(),
+                prn: s.prn,
+                elevation: s.elevation,
+                azimuth: s.azimuth,
+                snr: s.snr,
+                used: is_used(s),
+            })
+            .collect()
     }
 
     /// Chiude l'epoca in corso (a fine file o quando il collegamento si interrompe).
     pub fn flush(&mut self) -> Option<Fix> {
-        self.current.take()
+        self.close()
     }
 }
 

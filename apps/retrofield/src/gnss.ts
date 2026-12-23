@@ -3,7 +3,7 @@
 // altezza dell'antenna, ricevitore simulato per provare nel browser. Le regole di accettazione
 // e la media delle epoche stanno in gnss_rules.ts.
 
-import { invoke } from './invoke';
+import { allowLocalNetwork, invoke } from './invoke';
 import { listen } from '@tauri-apps/api/event';
 import type { Fix } from './gnss_rules';
 import { nmeaWithChecksum, renderSkyplotSvg, renderSnrBarsSvg, type SkySat } from './skyplot';
@@ -32,7 +32,7 @@ export interface NtripPreset {
 export const QUICK_NTRIP_TEMPLATES: NtripPreset[] = [
   { name: 'CentipedeRTK (Open FR/EU)', host: 'caster.centipede.fr', port: 2101, mountpoint: '', user: 'centipede', password: '', v2: false },
   { name: 'RTK2go (Community)', host: 'rtk2go.com', port: 2101, mountpoint: '', user: 'anonymous@example.com', password: '', v2: false },
-  { name: 'ItalPoS / HxGN SmartNet', host: 'it.nrtk.eu', port: 2101, mountpoint: 'NEAREST_32', user: '', password: '', v2: false },
+  { name: 'ItalPoS / HxGN SmartNet', host: 'it.nrtk.eu', port: 2101, mountpoint: 'NRT3-RDN', user: '', password: '', v2: false },
 ];
 
 type Listener = {
@@ -68,6 +68,7 @@ export async function connectBridge(index: number) {
 /// Ricevitore in rete (Wi-Fi): un controller da campo (es. Raspberry Pi), un ricevitore con server TCP,
 /// ser2net, str2str; per provare, `retrofield gnss-sim` sul Mac (porta 10110).
 export async function connectTcp(host: string, port: number) {
+  await allowLocalNetwork(host);
   return invoke('gnss_connect_tcp', { host, port }).catch((e) => Promise.reject(nativeError(e)));
 }
 
@@ -122,12 +123,14 @@ export interface NtripStatus {
 }
 
 export async function sourcetable(c: Caster): Promise<Mount[]> {
+  await allowLocalNetwork(c.host);
   return invoke<Mount[]>('ntrip_sourcetable', { args: c }).catch((e) => Promise.reject(nativeError(e)));
 }
 
 /// Avvia le correzioni; `near` è la posizione del telefono, per la GGA delle reti VRS finché
 /// il ricevitore non ne dà una sua.
 export async function ntripStart(c: Caster, near: [number, number] | null) {
+  await allowLocalNetwork(c.host);
   return invoke('ntrip_start', { args: { ...c, lon: near?.[0] ?? null, lat: near?.[1] ?? null } }).catch((e) =>
     Promise.reject(nativeError(e)),
   );

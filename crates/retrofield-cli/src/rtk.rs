@@ -315,7 +315,7 @@ mod tests {
         let text = epoch(45_296.0, 42.2486, 11.7711, 4, 0.008, Some(1.0));
         let mut rx = Receiver::new();
         for l in text.lines() {
-            assert!(rx.feed(l).is_none());
+            assert!(rx.feed(l).is_empty());
         }
         assert_eq!(rx.rejected, 0, "{text}");
         let f = rx.flush().unwrap();

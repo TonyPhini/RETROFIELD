@@ -16,7 +16,7 @@ pub fn run(path: &str, rule: Option<&str>) -> Result<()> {
     };
     let text = std::fs::read_to_string(path).with_context(|| format!("lettura di {path}"))?;
     let mut rx = Receiver::new();
-    let mut fixes: Vec<_> = text.lines().filter_map(|l| rx.feed(l)).collect();
+    let mut fixes: Vec<_> = text.lines().flat_map(|l| rx.feed(l)).collect();
     fixes.extend(rx.flush());
     if fixes.is_empty() {
         bail!("nessuna posizione (GGA) nel file: il ricevitore manda NMEA?");

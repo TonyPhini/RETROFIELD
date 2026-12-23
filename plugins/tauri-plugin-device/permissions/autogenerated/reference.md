@@ -14,6 +14,7 @@ Funzioni native del telefono: esportazione e condivisione file, screenshot, mail
 - `allow-secret-set`
 - `allow-secret-delete`
 - `allow-native-log`
+- `allow-local-network`
 - `allow-spp-list`
 - `allow-spp-connect`
 - `allow-spp-write`
@@ -52,6 +53,32 @@ Enables the haptic command without any pre-configured scope.
 <td>
 
 Denies the haptic command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`device:allow-local-network`
+
+</td>
+<td>
+
+Enables the local_network command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`device:deny-local-network`
+
+</td>
+<td>
+
+Denies the local_network command without any pre-configured scope.
 
 </td>
 </tr>

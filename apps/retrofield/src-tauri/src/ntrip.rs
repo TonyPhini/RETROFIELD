@@ -7,7 +7,7 @@
 
 use std::time::{Duration, Instant};
 
-use retrofield_gnss::ntrip::{self, Caster, Dechunker, Mount, Reply, RtcmCounter};
+use retrofield_gnss::ntrip::{self, Caster, Dechunker, Mount, Reply, Retry, RtcmCounter, Silence};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, State};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -169,6 +169,14 @@ fn baseline_km(gnss: &gnss::Gnss, station: [f64; 3]) -> Option<f64> {
     Some(d / 1000.0)
 }
 
+/// Il flusso è fermo: si dice perché e fra quanto si riprova, e si aspetta.
+async fn pause(st: &mut NtripStatus, why: &str, seconds: u64, emit: &impl Fn(&NtripStatus)) {
+    st.state = "retrying".into();
+    st.message = format!("{why} · next try in {seconds} s");
+    emit(st);
+    tokio::time::sleep(Duration::from_secs(seconds)).await;
+}
+
 /// Avvia il flusso delle correzioni (e lo riavvia da solo se cade).
 #[tauri::command]
 pub async fn ntrip_start(
@@ -189,6 +197,7 @@ pub async fn ntrip_start(
     let task = tauri::async_runtime::spawn(async move {
         let mut st = NtripStatus::default();
         let mut counter = RtcmCounter::default();
+        let mut retry = Retry::default();
         let emit = |st: &NtripStatus| {
             app.emit("ntrip-status", st.clone()).ok();
         };
@@ -200,35 +209,38 @@ pub async fn ntrip_start(
             let (mut s, reply, first) = match open(&caster, gga.as_deref()).await {
                 Ok(x) => x,
                 Err(e) => {
-                    st.state = "retrying".into();
-                    st.message = e;
-                    emit(&st);
-                    tokio::time::sleep(Duration::from_secs(5)).await;
+                    pause(&mut st, &e, retry.wait(false), &emit).await;
                     continue;
                 }
             };
             let chunked = match reply {
                 Reply::Stream { chunked } => chunked,
-                Reply::Sourcetable { .. } => {
-                    st.state = "error".into();
-                    st.message = format!(
-                        "mountpoint “{}” not offered by the caster",
-                        caster.mountpoint
-                    );
-                    emit(&st);
-                    return;
-                }
-                e @ Reply::Error { .. } => {
+                e if e.refused() => {
                     st.state = "error".into();
                     st.message = e.message();
                     emit(&st);
                     return;
                 }
+                // Con la base spenta il caster risponde come a un nome sbagliato: si riprova.
+                Reply::Sourcetable { .. } => {
+                    let why = format!(
+                        "mountpoint “{}” not offered now: base off, or wrong name",
+                        caster.mountpoint
+                    );
+                    pause(&mut st, &why, retry.wait(true), &emit).await;
+                    continue;
+                }
+                e => {
+                    pause(&mut st, &e.message(), retry.wait(true), &emit).await;
+                    continue;
+                }
             };
             st.state = "streaming".into();
             st.message = format!("{}:{}/{}", caster.host, caster.port, caster.mountpoint);
             let mut dechunk = Dechunker::default();
+            let started = Instant::now();
             let mut last_data = Instant::now();
+            let mut silence = Silence::default();
             let mut last_gga = Instant::now();
             let mut last_emit = Instant::now() - Duration::from_secs(2);
             let mut pending = first;
@@ -242,11 +254,17 @@ pub async fn ntrip_start(
                     };
                     pending.clear();
                     if !data.is_empty() {
+                        silence.data(last_data.elapsed());
                         last_data = Instant::now();
+                        // Un caster che accetta e chiude subito non conta come tornato.
+                        if started.elapsed() > Duration::from_secs(10) {
+                            retry.reset();
+                        }
                         st.bytes += data.len() as u64;
                         counter.push(&data);
-                        if gnss::send_corrections(&app, &gnss, &data).await.is_err() {
-                            st.forward_errors += 1;
+                        match gnss::send_corrections(&app, &gnss, &data).await {
+                            Ok(()) => st.forward_errors = 0,
+                            Err(_) => st.forward_errors += 1,
                         }
                     }
                 }
@@ -269,7 +287,7 @@ pub async fn ntrip_start(
                     st.silent_s = last_data.elapsed().as_secs_f64();
                     emit(&st);
                 }
-                if last_data.elapsed() > Duration::from_secs(30) || dechunk.finished {
+                if last_data.elapsed() > silence.patience() || dechunk.finished {
                     break;
                 }
                 match tokio::time::timeout(Duration::from_secs(1), s.read(&mut buf)).await {
@@ -278,10 +296,12 @@ pub async fn ntrip_start(
                     Err(_) => {}
                 }
             }
-            st.state = "retrying".into();
-            st.message = "connection lost, reconnecting".into();
-            emit(&st);
-            tokio::time::sleep(Duration::from_secs(3)).await;
+            let why = if last_data.elapsed() > silence.patience() {
+                "the caster went silent"
+            } else {
+                "connection lost"
+            };
+            pause(&mut st, why, retry.wait(true), &emit).await;
         }
     });
     *state.task.lock().await = Some(task);

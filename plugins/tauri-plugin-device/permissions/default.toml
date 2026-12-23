@@ -11,6 +11,7 @@ permissions = [
     "allow-secret-set",
     "allow-secret-delete",
     "allow-native-log",
+    "allow-local-network",
     "allow-spp-list",
     "allow-spp-connect",
     "allow-spp-write",

@@ -3,7 +3,7 @@
 // - cartella cloud WebDAV/Nextcloud (crates/retrofield-sync), con i comandi nativi di
 //   Tauri: solo nell'app, perché dal browser il CORS blocca le chiamate WebDAV.
 
-import { invoke } from './invoke';
+import { allowLocalNetwork, invoke } from './invoke';
 
 import type { Project } from './rgis';
 import { getSecret, SECRET, secureStorage, setSecret } from './secrets';
@@ -148,6 +148,7 @@ async function request(method: string, path: string, body?: BodyInit, json = tru
 /// Nell'app le richieste passano dal lato nativo (comando server_request): dalla pagina
 /// tauri:// WebKit può bloccare l'HTTP in chiaro verso il server in rete locale.
 async function nativeRequest(method: string, url: string, headers: Record<string, string>, body?: BodyInit): Promise<Response> {
+  await allowLocalNetwork(url);
   const bytes = body == null ? new Uint8Array() : new Uint8Array(await new Response(body).arrayBuffer());
   const h = (v: string) => encodeURIComponent(v);
   const data = await native<ArrayBuffer>('server_request', bytes, {
@@ -190,6 +191,8 @@ function folderArgs() {
 
 /// Gli errori dei comandi nativi arrivano come testo già leggibile.
 async function native<T>(cmd: string, args: Parameters<typeof invoke>[1], options?: Parameters<typeof invoke>[2]): Promise<T> {
+  // Una cartella WebDAV può stare su un disco di rete dell'ufficio.
+  if (cmd.startsWith('cloud_')) await allowLocalNetwork(loadSettings().webdavUrl);
   try {
     return await invoke<T>(cmd, args, options);
   } catch (e) {

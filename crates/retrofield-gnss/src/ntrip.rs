@@ -5,6 +5,8 @@
 //!
 //! Riferimenti: NTRIP 1.0 (RTCM 10410.0) e 2.0 (RTCM 10410.1); RTCM 3 (RTCM 10403).
 
+use std::time::Duration;
+
 use serde::Serialize;
 
 /// Dove prendere le correzioni.
@@ -94,11 +96,86 @@ impl Reply {
             Reply::Sourcetable { .. } => "sourcetable".into(),
         }
     }
+
+    /// Il caster non accetta queste credenziali: riprovare da soli non serve, e può far bloccare
+    /// l'utente. Tutti gli altri errori possono passare (base spenta un momento, caster riavviato).
+    pub fn refused(&self) -> bool {
+        matches!(
+            self,
+            Reply::Error {
+                code: 401 | 403,
+                ..
+            }
+        )
+    }
+}
+
+/// Quanto aspettare prima di richiamare il caster, sempre di più finché non torna: chi richiama
+/// di continuo rischia di essere escluso.
+#[derive(Debug, Default)]
+pub struct Retry {
+    failures: u32,
+}
+
+impl Retry {
+    /// Secondi da aspettare dopo un tentativo andato male o un flusso caduto. `reached`: il caster
+    /// ha risposto; se invece manca la rete del telefono si riprova più spesso.
+    pub fn wait(&mut self, reached: bool) -> u64 {
+        let s = [3, 5, 10, 20, 40, 60][self.failures.min(5) as usize];
+        self.failures += 1;
+        if reached {
+            s
+        } else {
+            s.min(10)
+        }
+    }
+
+    /// Le correzioni sono arrivate davvero: la prossima caduta riparte dall'attesa breve.
+    pub fn reset(&mut self) {
+        self.failures = 0;
+    }
+}
+
+/// Dopo quanto silenzio un flusso è da considerare perso, anche se nessuno l'ha chiuso: il triplo
+/// della pausa più lunga vista finora, fra 8 e 30 secondi. Una base che manda ogni secondo si
+/// ricollega presto, una che manda ogni 10 secondi non viene scambiata per morta; prima del
+/// secondo blocco di dati si aspetta di più, perché una rete VRS deve calcolare la sua stazione.
+#[derive(Debug, Default)]
+pub struct Silence {
+    blocks: u32,
+    longest: Duration,
+}
+
+impl Silence {
+    /// È arrivato un blocco di dati, dopo tanto dal precedente.
+    pub fn data(&mut self, after: Duration) {
+        if self.blocks > 0 {
+            self.longest = self.longest.max(after);
+        }
+        self.blocks += 1;
+    }
+
+    pub fn patience(&self) -> Duration {
+        if self.blocks < 2 {
+            return Duration::from_secs(30);
+        }
+        (self.longest * 3).clamp(Duration::from_secs(8), Duration::from_secs(30))
+    }
 }
 
 /// Legge l'intestazione della risposta. `None` finché non è arrivata tutta; altrimenti la
 /// risposta e quanti byte occupa l'intestazione (dopo ci sono i dati).
 pub fn parse_reply(buf: &[u8]) -> Option<(Reply, usize)> {
+    // NTRIP 1.0: l'errore è una riga sola, «ERROR - Bad Password», senza riga vuota dopo.
+    if let (true, Some(eol)) = (buf.starts_with(b"ERROR"), find(buf, b"\n")) {
+        let text = String::from_utf8_lossy(&buf[..eol]).trim().to_string();
+        let code = if text.to_ascii_lowercase().contains("password") {
+            401
+        } else {
+            0
+        };
+        return Some((Reply::Error { code, text }, eol + 1));
+    }
     let end = find(buf, b"\r\n\r\n").map(|i| i + 4).or_else(|| {
         // Alcuni caster NTRIP 1.0 mandano solo «ICY 200 OK\r\n» e poi subito i dati.
         buf.starts_with(b"ICY 200 OK\r\n").then_some(12)
@@ -446,7 +523,51 @@ mod tests {
         );
         let e = parse_reply(b"HTTP/1.0 401 Unauthorized\r\n\r\n").unwrap().0;
         assert_eq!(e.message(), "wrong user name or password (401)");
+        assert!(e.refused());
         assert!(parse_reply(b"HTTP/1.1 200 OK\r\nContent-").is_none());
+        let (old, n) = parse_reply(b"ERROR - Bad Password\r\n").unwrap();
+        assert_eq!(
+            (old.message().as_str(), n),
+            ("wrong user name or password (401)", 22)
+        );
+        assert!(old.refused());
+        for passing in [
+            &b"ERROR - Mount Point Invalid\r\n"[..],
+            b"HTTP/1.0 503 Busy\r\n\r\n",
+            b"HTTP/1.1 404 Not Found\r\n\r\n",
+        ] {
+            assert!(!parse_reply(passing).unwrap().0.refused());
+        }
+    }
+
+    #[test]
+    fn retries_slow_down_and_start_over() {
+        let mut r = Retry::default();
+        assert_eq!(
+            (0..8).map(|_| r.wait(true)).collect::<Vec<_>>(),
+            [3, 5, 10, 20, 40, 60, 60, 60]
+        );
+        // Senza rete il caster non viene toccato: si riprova ogni 10 s al massimo.
+        assert_eq!(r.wait(false), 10);
+        r.reset();
+        assert_eq!(r.wait(true), 3);
+    }
+
+    #[test]
+    fn silence_depends_on_the_rate_of_the_base() {
+        let after = |blocks: usize, every_ms: u64| {
+            let mut s = Silence::default();
+            for _ in 0..blocks {
+                s.data(Duration::from_millis(every_ms));
+            }
+            s.patience().as_secs()
+        };
+        assert_eq!(after(0, 0), 30);
+        // Il primo blocco può arrivare tardi (VRS): non conta come pausa.
+        assert_eq!(after(1, 25_000), 30);
+        assert_eq!(after(20, 1_000), 8);
+        assert_eq!(after(20, 5_000), 15);
+        assert_eq!(after(20, 10_000), 30);
     }
 
     #[test]

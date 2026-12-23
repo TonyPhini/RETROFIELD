@@ -254,13 +254,27 @@ function onReceiverStatus(line: string) {
     gnss.bridge = '';
     gnss.receiverOnline = false;
     toast(gnss.inUse ? 'Receiver disconnected: connect it again. Until then no points are measured' : 'GNSS bridge disconnected', 6000);
+  } else if (kind === '#RECONNECTING') {
+    // Ricevitore in rete: il lato nativo riprova da solo finché non lo si scollega a mano.
+    gnss.receiverOnline = false;
+    toast('Receiver connection lost: reconnecting. Until then no points are measured', 6000);
+  } else if (kind === '#RECONNECTED') {
+    toast('Receiver connected again');
   }
 }
 
+/// La caduta delle correzioni si dice una volta sola, non a ogni tentativo; poi il ritorno.
+let correctionsDown = false;
+
 function onNtripStatus(s: G.NtripStatus) {
-  const was = gnss.ntrip?.state;
   gnss.ntrip = s;
-  if (s.state === 'error' && was !== 'error') toast(`NTRIP: ${s.message}`, 6000);
+  if ((s.state === 'error' || s.state === 'retrying') && !correctionsDown) {
+    correctionsDown = true;
+    toast(`Corrections: ${s.message}`, 6000);
+  } else if (s.state === 'streaming' && s.bytes && s.silentS < 2 && correctionsDown) {
+    correctionsDown = false;
+    toast('Corrections are back');
+  } else if (s.state === 'stopped') correctionsDown = false;
   const el = document.getElementById('ntrip-live');
   if (el) el.innerHTML = ntripHtml();
   const btn = document.getElementById('ntrip-toggle');
@@ -805,6 +819,8 @@ async function ensureSppListener() {
   if (sppListening) return;
   sppListening = true;
   try {
+    // Le frasi passano al lato nativo una alla volta: in parallelo potrebbero scambiarsi di posto.
+    let feeding: Promise<unknown> = Promise.resolve();
     await addPluginListener<{ line?: string; status?: string }>('device', 'spp-nmea', (ev) => {
       if (ev.status === 'disconnected') {
         if (gnss.bridge.startsWith('SPP:')) {
@@ -817,8 +833,9 @@ async function ensureSppListener() {
       if (ev.line) {
         // Passa ogni frase NMEA (GGA, GST, GSA, RMC) al ricevitore Rust completo, così
         // σH/σV/PDOP vengono letti da GST/GSA e il client NTRIP VRS riceve la posizione.
-        invoke('gnss_feed_nmea', { line: ev.line }).catch(() => {
-          const fix = parseGgaToFix(ev.line!);
+        const line = ev.line;
+        feeding = feeding.then(() => invoke('gnss_feed_nmea', { line })).catch(() => {
+          const fix = parseGgaToFix(line);
           if (fix) onReceiverFix(fix);
         });
       }

@@ -18,7 +18,10 @@ import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
+import app.tauri.annotation.Permission
+import app.tauri.annotation.PermissionCallback
 import app.tauri.annotation.TauriPlugin
+import app.tauri.PermissionState
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
@@ -117,7 +120,9 @@ object Secrets {
     }
 }
 
-@TauriPlugin
+@TauriPlugin(
+    permissions = [Permission(strings = ["android.permission.ACCESS_LOCAL_NETWORK"], alias = "localNetwork")],
+)
 class DevicePlugin(private val activity: Activity) : Plugin(activity) {
 
     @Volatile private var volumeEnabled = false
@@ -370,6 +375,26 @@ class DevicePlugin(private val activity: Activity) : Plugin(activity) {
         }
         val ret = JSObject()
         ret.put("devices", arr)
+        invoke.resolve(ret)
+    }
+
+    /// Android 17 (API 37) blocca i collegamenti alla rete locale finché non si dà il permesso:
+    /// senza, il ricevitore Wi-Fi e il server in ufficio sembrano spenti.
+    @Command
+    fun localNetwork(invoke: Invoke) {
+        if (localNetworkAllowed()) return answerLocalNetwork(invoke)
+        requestPermissionForAlias("localNetwork", invoke, "localNetworkAnswer")
+    }
+
+    @PermissionCallback
+    fun localNetworkAnswer(invoke: Invoke) = answerLocalNetwork(invoke)
+
+    private fun localNetworkAllowed(): Boolean =
+        Build.VERSION.SDK_INT < 37 || getPermissionState("localNetwork") == PermissionState.GRANTED
+
+    private fun answerLocalNetwork(invoke: Invoke) {
+        val ret = JSObject()
+        ret.put("allowed", localNetworkAllowed())
         invoke.resolve(ret)
     }
 

@@ -78,6 +78,16 @@ impl<R: Runtime> Device<R> {
             .map_err(Into::into)
     }
 
+    pub fn local_network(&self) -> crate::Result<Allowed> {
+        #[cfg(target_os = "android")]
+        return self
+            .0
+            .run_mobile_plugin("localNetwork", ())
+            .map_err(Into::into);
+        #[cfg(not(target_os = "android"))]
+        Ok(Allowed { allowed: true })
+    }
+
     pub fn spp_list(&self) -> crate::Result<SppDeviceList> {
         #[cfg(target_os = "android")]
         return self.0.run_mobile_plugin("sppList", ()).map_err(Into::into);

@@ -9,6 +9,7 @@ const COMMANDS: &[&str] = &[
     "secret_set",
     "secret_delete",
     "native_log",
+    "local_network",
     "spp_list",
     "spp_connect",
     "spp_write",

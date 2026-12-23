@@ -258,6 +258,13 @@ pub(crate) async fn secret_delete<R: Runtime>(app: AppHandle<R>, key: String) ->
         .secret_delete(SecretRequest { key, value: None })
 }
 
+/// Chiede, dove serve, il permesso di parlare con la rete locale: ricevitore Wi-Fi, server in
+/// ufficio. Da Android 17 senza permesso i collegamenti cadono senza una spiegazione.
+#[command]
+pub(crate) async fn local_network<R: Runtime>(app: AppHandle<R>) -> Result<bool> {
+    app.device().local_network().map(|a| a.allowed)
+}
+
 /// Elenca i dispositivi Bluetooth classici (SPP) già accoppiati su Android.
 #[command]
 pub(crate) async fn spp_list<R: Runtime>(app: AppHandle<R>) -> Result<Vec<SppDevice>> {

@@ -113,15 +113,24 @@ Collegamenti (novembre 2026, scritti ma non ancora provati su hardware vero):
   (*da verificare* modello per modello quali ricevitori u-blox low cost lo fanno);
 - **TCP in rete** (Wi-Fi): NMEA in arrivo e RTCM in partenza sulla stessa porta. È il collegamento
   di controller da campo (es. Raspberry Pi), di ricevitori con server TCP, di ser2net o `str2str` (RTKLIB).
+  Se la linea cade o tace per 8 s l'app si ricollega da sola, ogni 2 s, e intanto non misura. BLE e
+  Bluetooth SPP non lo fanno ancora: si ricollegano a mano. Da Android 17 serve il permesso «rete
+  locale» (`ACCESS_LOCAL_NETWORK`), che l'app chiede al primo collegamento a un indirizzo locale;
   Per provare senza hardware: `retrofield gnss-sim` (porta 10110) simula un ricevitore che passa da
   singola a float a fix quando riceve le correzioni.
 
 Funzioni in app:
 - **client NTRIP** sul telefono (NTRIP 1.0 e 2.0, `crates/retrofield-gnss/src/ntrip.rs` +
   `src-tauri/src/ntrip.rs`): tabella dei mountpoint ordinata per distanza, GGA mandata al caster
-  ogni 10 s (reti VRS), riconnessione automatica, conteggio dei messaggi RTCM e distanza dalla
+  ogni 10 s (reti VRS), riconnessione automatica (dopo 3, 5, 10, 20, 40, 60 s; anche se il caster è
+  occupato o la base si spegne per un po'; mai con utente o password sbagliati; una linea muta è
+  considerata caduta dopo 3 volte l'intervallo fra i messaggi, da 8 a 30 s), conteggio dei messaggi RTCM e distanza dalla
   stazione (dal 1005/1006). Correzioni passate al ricevitore collegato. Da terminale:
   `retrofield ntrip <host> <porta> [mountpoint utente password] [--to host:porta]`;
+- **epoche NMEA**: le frasi con la stessa ora si uniscono in qualsiasi ordine arrivino e la posizione
+  si usa appena è completa, senza un'epoca di ritardo. Una GST più rara della GGA, o con un'ora un
+  po' diversa, vale per 5 s e solo finché la soluzione resta la stessa (la σ di un fix non passa a un
+  float). Se il ricevitore manda GPGGA e GNGGA conta solo la GNGGA;
 - **regole di accettazione per layer**, per esempio:
   - *Rilievo di dettaglio*: solo `fix`, σH ≤ 2 cm, σV ≤ 3 cm, PDOP ≤ 4, correzioni di 10 s al
     massimo, media di almeno 5 epoche raccolte entro 2 cm (3 in quota), altrimenti si riparte;

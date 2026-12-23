@@ -52,6 +52,10 @@ impl<R: Runtime> Device<R> {
         Ok(NativeLog::default())
     }
 
+    pub fn local_network(&self) -> crate::Result<Allowed> {
+        Ok(Allowed { allowed: true })
+    }
+
     pub fn spp_list(&self) -> crate::Result<SppDeviceList> {
         Err(crate::Error::Unsupported)
     }
