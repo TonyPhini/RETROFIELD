@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 
-import { projectDxf, projectGpkgDoc } from '../src/gisexport.ts';
+import { encodeDxf, projectDxf, projectGpkgDoc } from '../src/gisexport.ts';
 import { fromWgs84 } from '../src/geodesy.ts';
 import { decodeDxf } from '../src/dxfin.ts';
 
@@ -84,6 +84,9 @@ assert.throws(() => projectDxf(project, 4326), /metric CRS/);
   assert.ok(Buffer.from(bytes).includes(Buffer.from('\\U+039B')), 'Greek as \\U+XXXX');
   const back = decodeDxf(bytes);
   for (const n of names) assert.ok(back.includes(n), `“${n}” read back from the DXF`);
+  // Virgolette curve, trattini lunghi e lettere scomposte (e + accento): solo caratteri che GDAL legge.
+  assert.equal(Buffer.from(encodeDxf('l’area “A” – 3…\n')).toString('latin1'), 'l\'area "A" - 3...\n');
+  assert.equal(Buffer.from(encodeDxf('e\u0300')).toString('latin1'), 'è');
 }
 
 // GeoPackage: punti con Z, tabelle senza geometria, valori.

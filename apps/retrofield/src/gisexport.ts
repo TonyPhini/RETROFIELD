@@ -88,9 +88,13 @@ function dxfLayer(name: string): string {
 }
 
 /// I DXF R12 sono in Windows-1252, dichiarata in $DWGCODEPAGE; quello che non ci sta (greco,
-/// cirillico…) si scrive «\U+XXXX», che AutoCAD, BricsCAD e QGIS leggono.
+/// cirillico…) si scrive «\U+XXXX»: AutoCAD e questa app lo leggono, GDAL e QGIS lo mostrano così
+/// com'è. Virgolette curve e trattini lunghi, che le tastiere dei telefoni mettono da sole, si
+/// scrivono semplici: GDAL non riconosce quei byte.
 const CP1252 = new Map([...new TextDecoder('windows-1252').decode(Uint8Array.from({ length: 128 }, (_, i) => i + 128))].map((c, i) => [c, i + 128]));
+const PLAIN: Record<string, string> = { '‘': "'", '’': "'", '‚': ',', '“': '"', '”': '"', '„': '"', '–': '-', '—': '-', '…': '...', '•': '-' };
 export function encodeDxf(text: string): Uint8Array<ArrayBuffer> {
+  text = text.normalize('NFC').replace(/[‘’‚“”„–—…•]/g, (c) => PLAIN[c]);
   const out: number[] = [];
   for (let i = 0; i < text.length; i++) {
     const code = text.charCodeAt(i);
