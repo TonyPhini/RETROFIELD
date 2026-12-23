@@ -6,6 +6,7 @@
 
 import {
   CATASTO_ORIGINS,
+  CATASTO_READY,
   cassiniToWgs84,
   exportPregeoDat,
   nearestCatastoOrigin,
@@ -131,13 +132,13 @@ export function showDtm(initialTab: DtmTab = 'tin') {
   };
 
   const sheet = openSheet(
-    `<div class="sheet-head"><div><div class="eyebrow">${esc(crsInfo?.short ?? `EPSG:${crs}`)}</div><h2>DTM, Volumes &amp; Catasto</h2></div>
+    `<div class="sheet-head"><div><div class="eyebrow">${esc(crsInfo?.short ?? `EPSG:${crs}`)}</div><h2>DTM &amp; Volumes</h2></div>
       <button class="icon-btn" data-close>${icon('x')}</button></div>
     <div class="seg" id="dtm-tabs">
       <button type="button" data-dtab="tin">TIN/Iso</button>
       <button type="button" data-dtab="section">Section</button>
       <button type="button" data-dtab="volume">Volumes</button>
-      <button type="button" data-dtab="catasto">Catasto</button>
+      ${CATASTO_READY ? '<button type="button" data-dtab="catasto">Catasto</button>' : ''}
     </div>
     <div id="dtm-body" style="margin-top:12px"></div>`,
     true,

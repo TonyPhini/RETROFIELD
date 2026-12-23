@@ -520,7 +520,7 @@ await step('COGO (polar & quality report) + Shapefile (.zip) export', async () =
   check(/Shapefile \(\.zip\) downloaded/.test(await toast()), `shp export: ${await toast()}`);
 });
 
-await step('DTM / TIN, Contours generation, Section SVG, Volumes & Catasto Pregeo', async () => {
+await step('DTM / TIN, Contours generation, Section SVG, Volumes; no cadastral tools', async () => {
   await click('#btn-layers');
   await click('#btn-dtm', 500);
   check(/triangles/.test(await text('#dtm-body')), `tin stats: ${await text('#dtm-body')}`);
@@ -533,12 +533,8 @@ await step('DTM / TIN, Contours generation, Section SVG, Volumes & Catasto Prege
   check(await ev(() => !!document.querySelector('#sec-svg svg')), 'section SVG missing');
   await click('[data-dtab="volume"]', 250);
   check(/Cut \(Sterro\)/.test(await text('#vol-out')), `volumes: ${await text('#vol-out')}`);
-  await click('[data-dtab="catasto"]', 250);
-  const dat = ['0|15122026|1|ROMA|001|100|TONY|RETROFIELD|', '9|20|10|20|-49800|RETROFIELD|PF|', '8|PF01|+120.500|+85.250|42.100|PF|', '8|PF02|+145.000|+110.750|43.200|PF|'].join('\n');
-  writeFileSync(join(tmp, 'cat.dat'), dat);
-  await (await p.$('#cat-imp'))!.uploadFile(join(tmp, 'cat.dat'));
-  await sleep(800);
-  check(/Imported 2 Pregeo points/.test(await toast()), `pregeo import: ${await toast()}`);
+  // Il catasto resta nascosto finché le origini non sono quelle vere (CATASTO_READY).
+  check(await ev(() => !document.querySelector('[data-dtab="catasto"]')), 'the Catasto tab is visible');
 });
 
 await step('Khimaira Bridge: 3D Helmert georeferencing from markers.csv + poses.csv', async () => {

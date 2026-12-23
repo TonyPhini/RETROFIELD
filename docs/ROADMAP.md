@@ -229,7 +229,9 @@ FieldGenius), in ordine di priorità:
    compensazione dell'inclinazione.
 7. **Stazione totale** (Leica GeoCOM, anche attraverso il ponte ESP32): stazione libera,
    orientamento, poligonali; angoli in gon.
-8. **Italia**: catasto (Cassini-Soldner, Pregeo), grigliati IGM, ITALGEO, Genova 1942.
+8. **Italia**: catasto (Cassini-Soldner, Pregeo), grigliati IGM, ITALGEO, Genova 1942. Coordinate
+   catastali e Pregeo sono nell'app ma **nascosti** (`CATASTO_READY` in `src/catasto.ts`): 28 origini
+   su 31 non sono quelle del Catasto e manca il passaggio all'ellissoide di Bessel.
 9. **Calcoli**: COGO, modello del terreno, curve di livello, sezioni, volumi.
 
 **Profilo Survey** (interfaccia per i topografi, riferimento GeoMax X-PAD):

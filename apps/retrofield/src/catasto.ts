@@ -1,7 +1,13 @@
-// Catasto Italia: proiezione Cassini-Soldner sulle 31 origini catastali ufficiali (ellissoide Bessel 1841)
+// Catasto Italia: proiezione Cassini-Soldner su 31 origini (ellissoide Bessel 1841), da correggere (CATASTO_READY)
 // e import/export del libretto Pregeo (.dat, Agenzia delle Entrate) — logica pura senza DOM.
 
 import type { PointRecord } from './pointsio.ts';
+
+/// La parte catastale non si vede nell'app finché non è verificata (rapporto del 23/12/2026, n. 24):
+/// 28 delle 31 origini qui sotto non sono quelle del Catasto (all'Aquila 11 km di differenza), manca
+/// il passaggio da WGS84 al datum catastale e nel libretto i punti senza quota valgono 0 m. Prima di
+/// rimetterla: origini da Trevisani (2003), datum, e un file Pregeo vero con cui confrontarsi.
+export const CATASTO_READY: boolean = false;
 
 export interface CatastoOrigin {
   id: string;
@@ -11,7 +17,7 @@ export interface CatastoOrigin {
   lon: number;
 }
 
-/// Principali origini catastali italiane Cassini-Soldner (Bessel 1841, coordinate WGS84).
+/// Origini Cassini-Soldner in coordinate WGS84: quasi tutte da sostituire con quelle vere del Catasto.
 export const CATASTO_ORIGINS: CatastoOrigin[] = [
   { id: 'RM', name: 'Roma (Monte Mario)', lat: 41.924403, lon: 12.452130 },
   { id: 'MI', name: 'Milano (Duomo)', lat: 45.464161, lon: 9.191926 },

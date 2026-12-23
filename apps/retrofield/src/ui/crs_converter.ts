@@ -2,7 +2,7 @@
 // (Project CRS, WGS84 DD/DMS, RDN2008, Gauss-Boaga 3003/3004, MGRS NATO, Catasto Cassini-Soldner,
 //  convergenza al meridiano γ, fattore di scala k, fattore combinato CSF ppm, geoide e deriva ITRF→ETRF2000).
 
-import { CATASTO_ORIGINS, cassiniToWgs84, nearestCatastoOrigin } from '../catasto';
+import { CATASTO_ORIGINS, CATASTO_READY, cassiniToWgs84, nearestCatastoOrigin } from '../catasto';
 import {
   convertPointAllSystems,
   mgrsToWgs84,
@@ -48,7 +48,7 @@ function formatCopyText(snap: MultiCrsSnapshot, label?: string): string {
     `RDN2008 (${snap.rdn2008.label} EPSG:${snap.rdn2008.code}): E ${snap.rdn2008.e.toFixed(3)} · N ${snap.rdn2008.n.toFixed(3)}`,
     `Gauss-Boaga (${snap.gaussBoaga.label} EPSG:${snap.gaussBoaga.code}): E ${snap.gaussBoaga.e.toFixed(3)} · N ${snap.gaussBoaga.n.toFixed(3)}${snap.gaussBoaga.region ? ` [${snap.gaussBoaga.region}]` : ''}`,
     ...(snap.mgrs ? [`MGRS (NATO): ${snap.mgrs}`] : []),
-    `Catasto (${snap.catasto.originId} ${snap.catasto.originName}): X(N) ${snap.catasto.xNord.toFixed(3)} · Y(E) ${snap.catasto.yEst.toFixed(3)}`,
+    ...(CATASTO_READY ? [`Catasto (${snap.catasto.originId} ${snap.catasto.originName}): X(N) ${snap.catasto.xNord.toFixed(3)} · Y(E) ${snap.catasto.yEst.toFixed(3)}`] : []),
     `Geoid: ${f.geoidN != null ? `N = ${f.geoidN.toFixed(3)} m (${f.geoidName})` : 'n/a'}`,
     `Convergence γ: ${f.convergenceDeg.toFixed(4)}° (${f.convergenceGon.toFixed(4)} gon)`,
     `Scale k: ${f.gridScaleFactor.toFixed(7)} · Combined CSF: ${f.combinedFactor.toFixed(7)} (${f.combinedPpm >= 0 ? '+' : ''}${f.combinedPpm.toFixed(1)} ppm)`,
@@ -80,7 +80,7 @@ export function showCrsConverter(init?: ConverterInit) {
       <option value="mgrs">MGRS (NATO Grid)</option>
       <option value="gb3003">Monte Mario / Gauss-Boaga Ovest (EPSG:3003)</option>
       <option value="gb3004">Monte Mario / Gauss-Boaga Est (EPSG:3004)</option>
-      <option value="catasto">Catasto Cassini-Soldner (X Nord / Y Est)</option>
+      ${CATASTO_READY ? '<option value="catasto">Catasto Cassini-Soldner (X Nord / Y Est)</option>' : ''}
     </select></div>
     <div id="cc-inputs"></div>
     <div id="cc-out" style="margin-top:10px"></div>
@@ -114,7 +114,7 @@ export function showCrsConverter(init?: ConverterInit) {
           <dt>${esc(s.rdn2008.label)}</dt><dd>E ${s.rdn2008.e.toFixed(3)} · N ${s.rdn2008.n.toFixed(3)}</dd>
           <dt>${esc(s.gaussBoaga.label)}</dt><dd>E ${s.gaussBoaga.e.toFixed(3)} · N ${s.gaussBoaga.n.toFixed(3)}${s.gaussBoaga.region ? `<br><small class="muted">EPSG:${s.gaussBoaga.code} · ${esc(s.gaussBoaga.region)}</small>` : ''}</dd>
           <dt>MGRS (NATO)</dt><dd><b>${esc(s.mgrs ?? '—')}</b></dd>
-          <dt>Catasto (${esc(s.catasto.originId)})</dt><dd>X(N) ${s.catasto.xNord.toFixed(3)} · Y(E) ${s.catasto.yEst.toFixed(3)}<br><small class="muted">${esc(s.catasto.originName)}</small></dd>
+          ${CATASTO_READY ? `<dt>Catasto (${esc(s.catasto.originId)})</dt><dd>X(N) ${s.catasto.xNord.toFixed(3)} · Y(E) ${s.catasto.yEst.toFixed(3)}<br><small class="muted">${esc(s.catasto.originName)}</small></dd>` : ''}
         </dl>
       </div>
       <div class="card" style="margin-top:10px">

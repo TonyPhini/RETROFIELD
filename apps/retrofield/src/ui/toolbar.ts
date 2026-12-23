@@ -57,7 +57,7 @@ $('#btn-layers').onclick = () => {
     <button class="btn wide" id="btn-tracks">${icon('locate')} GPS Tracks &amp; GPX/KML${esc(trackMenuBadge())}</button>
     <button class="btn wide" id="btn-gear360">${icon('camera')} Gear 360° Geotag (SM-C200)</button>
     <button class="btn wide" id="btn-cogo">${icon('locate')} COGO &amp; Quality report</button>
-    <button class="btn wide" id="btn-dtm">${icon('layers')} DTM, Contours, Volumes &amp; Catasto</button>
+    <button class="btn wide" id="btn-dtm">${icon('layers')} DTM, Contours &amp; Volumes</button>
     <button class="btn wide" id="btn-khimaira">${icon('locate')} Khimaira Bridge (GCP / 3D)</button>
     <button class="btn wide" id="btn-structure">${icon('edit')} Edit layers and fields</button>
     <button class="btn wide" id="btn-receiver">${icon('locate')} GNSS receiver${receiverActive() ? ` · ${esc(gnss.fix!.solution.toUpperCase())}` : ''}</button>
@@ -68,7 +68,7 @@ $('#btn-layers').onclick = () => {
     <button class="btn wide" id="btn-grid">${icon('layers')} Map grid: ${esc(gridModeLabel())}</button>
     <button class="btn wide" id="btn-report">${icon('camera')} Report a problem</button>
     <button class="btn wide" id="btn-localize">${icon('locate')} Localization${(() => { const L = siteLocalization(); return L ? ` · on, ${L.residuals.length} point${L.residuals.length > 1 ? 's' : ''}` : ''; })()}</button>
-    <button class="btn wide" id="btn-import-pts">${icon('plus')} Import points (DXF, LandXML, GSI, Pregeo, SHP, GeoJSON, CSV)</button>
+    <button class="btn wide" id="btn-import-pts">${icon('plus')} Import points (DXF, LandXML, GSI, SHP, GeoJSON, CSV)</button>
     ${dipLayers().length ? `<button class="btn wide" id="btn-stereo">${icon('locate')} Stereonet</button>` : ''}
     <h3>Basemap</h3>
     <ul class="list toggles">${bms

@@ -1,7 +1,7 @@
 import { fromVertices, nextFeatureId, type Attr, type Layer } from '../rgis';
 import { addLayer as addProjectLayer, DESIGN_LAYER, DESIGN_LINES_LAYER, TOPO, TOPO_LAYERS } from '../newproject';
 import { crsSystem, fromWgs84, projectCrs, SYSTEMS, toWgs84 } from '../geodesy';
-import { cassiniToWgs84, nearestCatastoOrigin, parsePregeoDat } from '../catasto';
+import { CATASTO_READY, cassiniToWgs84, nearestCatastoOrigin, parsePregeoDat } from '../catasto';
 import { COLUMN_ORDERS, parsePoints, swappedShare, type ColumnOrder, type ParsedPoints } from '../pointsio';
 import { decodeDxf, parseDxf, type LineRecord, type ParsedDxf } from '../dxfin';
 import { parseGeoJson, parseGsi, parseLandXml, parseShapefile, type ParsedSurveyFile } from '../formats';
@@ -41,8 +41,8 @@ export function showImportPoints() {
   const sheet = openSheet(
     `<div class="sheet-head"><div><div class="eyebrow">Points from a file</div><h2>Import points</h2></div>
       <button class="icon-btn" data-close>${icon('x')}</button></div>
-    <p class="muted">DXF, LandXML (.xml), Leica GSI (.gsi), Pregeo (.dat), Shapefile (.shp), GeoJSON (.geojson), or CSV/TXT from a total station/GNSS: points and lines imported as Design or Control points.</p>
-    <label class="btn wide">${icon('plus')} Choose a file…<input type="file" accept=".dxf,.xml,.gsi,.dat,.shp,.geojson,.json,.csv,.txt,.pts,.xyz,text/plain,text/csv,text/xml,application/xml,application/geo+json,application/json,image/vnd.dxf,application/dxf" hidden id="ip-file"></label>
+    <p class="muted">DXF, LandXML (.xml), Leica GSI (.gsi), Shapefile (.shp), GeoJSON (.geojson), or CSV/TXT from a total station/GNSS: points and lines imported as Design or Control points.</p>
+    <label class="btn wide">${icon('plus')} Choose a file…<input type="file" accept=".dxf,.xml,.gsi,.shp,.geojson,.json,.csv,.txt,.pts,.xyz,text/plain,text/csv,text/xml,application/xml,application/geo+json,application/json,image/vnd.dxf,application/dxf" hidden id="ip-file"></label>
     <div id="ip-body" hidden>
       <div class="field" id="ip-order-field"><label for="ip-order">Columns</label><select id="ip-order">${COLUMN_ORDERS.map((o) => `<option value="${o}">${esc(ORDER_LABEL[o])}</option>`).join('')}</select></div>
       <div class="field" id="ip-crs-field"><label for="ip-crs">Coordinates are in</label><select id="ip-crs">${metric
@@ -103,6 +103,7 @@ export function showImportPoints() {
       else if (/\.xml$/i.test(f.name)) structured = parseLandXml(await f.text());
       else if (/\.gsi$/i.test(f.name)) structured = parseGsi(await f.text());
       else if (/\.dat$/i.test(f.name)) {
+        if (!CATASTO_READY) throw new Error('Pregeo files are not supported yet: RETROFIELD cannot place cadastral coordinates correctly');
         const recs = parsePregeoDat(await f.text());
         const c = map.getCenter();
         const orig = nearestCatastoOrigin(c.lng, c.lat);
