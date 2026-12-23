@@ -110,6 +110,25 @@ Tutto passa da **NMEA in ingresso + correzioni RTCM in uscita**, così qualsiasi
   qui va controllato se è BLE o classico.
 - **Ricevitore artigianale u-blox** (progetto hardware aperto, repository a sé, vedi §6).
 
+Quale ricevitore per quale strada (dicembre 2026; niente di questo è ancora provato con RETROFIELD
+su un ricevitore vero):
+
+| Strada | Telefoni | Ricevitori | Da sapere |
+|---|---|---|---|
+| Rete Wi-Fi (TCP) | iPhone e Android | Emlid Reach RS2, RS2+, RS3 | in Emlid Flow: *Position Streaming*, *TCP server*, formato NMEA, porta di serie 9001; le correzioni le prende il ricevitore, non il client NTRIP dell'app |
+| BLE, Nordic UART | iPhone e Android | ponte ESP32, SparkFun RTK; altri da controllare modello per modello | le correzioni passano dall'app |
+| Posizione di iOS (accessori MFi) | iPhone | Bad Elf, Emlid Reach RX con marchio MFi (ultime quattro cifre del numero di serie oltre 2414) | iOS non dice se è fix o float; **per ora da non usare per il rilievo**, vedi sotto |
+| Bluetooth classico (SPP) | Android | chi manda NMEA da solo; Leica GS e GeoMax Zenith solo se l'uscita NMEA è accesa col loro programma, e non è garantito | le correzioni passano dall'app |
+
+Fonti: documentazione di Emlid (porta 9001, Reach RX MFi) e libreria BLE usata da SparkFun, lette il
+23 dicembre 2026; il resto è esperienza riferita da chi ha provato i ricevitori con un'altra app.
+
+**Accessori MFi: difetto aperto.** La posizione arriva all'app come se fosse il GPS del telefono. Quindi
+il punto è salvato come `phone`, la precisione è arrotondata al decimetro (1,4 cm diventano 0) e
+**l'altezza della palina non viene tolta**: con l'antenna a 2 m la quota è 2 m troppo alta, senza avviso.
+Il Reach RX MFi può dare anche l'NMEA completo, con lo stato fix, attraverso *External Accessory* di
+Apple (protocollo `com.emlid.nmea`): serve codice nativo e, per pubblicare l'app, l'autorizzazione di Emlid.
+
 Collegamenti (novembre 2026, scritti ma non ancora provati su hardware vero):
 - **BLE** con il Nordic UART Service: il ponte ESP32 o un ricevitore che espone lo stesso servizio
   (*da verificare* modello per modello quali ricevitori u-blox low cost lo fanno);

@@ -78,7 +78,7 @@ schede, foto e GPS, e poi si sincronizza con l'ufficio. Pensata per RustGIS e sc
 | Registrazione tracce GPS (pausa/ripresa, dislivello EGM2008, profilo altimetrico 1-bit SVG), guida su percorso con avviso fuori traccia, import/export GPX 1.1 e KML 2.2 | ✅ fatto |
 | Strumenti GIS da campo: righello rapido distanze/aree, snapping e modifica vertici, multi-foto + editor schizzo 1-bit, layer WMS (Catasto, Geoportale, personalizzati), ricerca globale | ✅ fatto |
 | Topografia avanzata: COGO (inverso, polare, intersezione, progressiva/offset, picchettamento da coordinate), report qualità GNSS (RMSE su punti ripetuti), Shapefile `.zip`, import LandXML e Leica GSI | ✅ fatto |
-| Bluetooth classico (SPP / RFCOMM) nativo su Android per collegamento diretto a ricevitori come GeoMax Zenith 20 | ✅ fatto |
+| Bluetooth classico (SPP / RFCOMM) nativo su Android, per ricevitori che mandano NMEA da soli (GGA e GST) | 🟡 scritto, mai provato su un ricevitore vero; con Leica e GeoMax può servire prima accendere l'uscita NMEA col loro programma |
 | Mappe offline locali (PMTiles v3 e MBTiles SQLite nativo) + dashboard web 1-bit su `retrofield-server` (`/dashboard`) | ✅ fatto |
 | Plugin per RustGIS desktop | ⏳ da fare |
 
