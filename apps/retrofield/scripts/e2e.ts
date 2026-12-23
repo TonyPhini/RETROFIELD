@@ -345,6 +345,41 @@ await step('import a CSV into control points, skipping duplicates', async () => 
   check(/1 point imported, 1 skipped/.test(await toast()), `csv import: ${await toast()}`);
 });
 
+await step('import a Shapefile .zip in another system: names, codes, elevations, position', async () => {
+  const zip = await ev(async () => {
+    const { newProject } = await import('/src/newproject.ts' as string);
+    const { exportProjectShapefileZip } = await import('/src/formats.ts' as string);
+    const project = newProject('Zip', 'topo', [12.4965, 41.9029], 3004);
+    const layer = project.maps[0].layers.find((l: any) => l.name === 'Survey points');
+    const values: Record<string, unknown> = { name: { Text: 'ZIP 1' }, code: { Text: 'MU' }, elevation: { Float: 61.25 } };
+    layer.dataset.features.push({ id: 1, geometry: { Point: { x: 12.4965, y: 41.9029 } }, attrs: layer.dataset.fields.map((f: any) => values[f.name] ?? 'Null') });
+    return [...(exportProjectShapefileZip(project, 3004) as Uint8Array)];
+  });
+  writeFileSync(join(tmp, 't.shp.zip'), Uint8Array.from(zip));
+  await click('#btn-layers');
+  await click('#btn-import-pts', 400);
+  await (await p.$('#ip-file'))!.uploadFile(join(tmp, 't.shp.zip'));
+  await sleep(800);
+  check(/1 points.*Coordinates in .*(Monte Mario|Gauss)/.test(await text('#ip-info')), `info: ${await text('#ip-info')}`);
+  check(await ev(() => document.querySelector<HTMLElement>('#ip-crs-field')!.hidden), 'the file says its system, but the app still asks');
+  await click('#ip-go', 1200);
+  check(/1 point imported/.test(await toast()), `zip import: ${await toast()}`);
+  const got = await ev(async () => {
+    const req = indexedDB.open('retrofield', 2);
+    const db: IDBDatabase = await new Promise((r) => (req.onsuccess = () => r(req.result)));
+    const all: any[] = await new Promise((r) => {
+      const q = db.transaction('projects').objectStore('projects').getAll();
+      q.onsuccess = () => r(q.result);
+    });
+    const l = all.find((x) => x.title === 'Demo survey').local.maps[0].layers.find((x: any) => x.name === 'Design points');
+    const at = (n: string) => l.dataset.fields.findIndex((f: any) => f.name === n);
+    const f = l.dataset.features.find((x: any) => x.attrs[at('name')]?.Text === 'ZIP 1');
+    return f && { ...f.geometry.Point, code: f.attrs[at('code')]?.Text, h: f.attrs[at('elevation')]?.Float };
+  });
+  // Andata e ritorno Gauss-Boaga: entro un millimetro (1e-8 gradi).
+  check(got && got.code === 'MU' && got.h === 61.25 && Math.hypot(got.x - 12.4965, got.y - 41.9029) < 2e-8, `imported ${JSON.stringify(got)}`);
+});
+
 await step('exports from the project list', async () => {
   await click('#btn-projects', 800);
   for (const [kind, label] of [['landxml', 'LandXML'], ['dxf', 'DXF']]) {

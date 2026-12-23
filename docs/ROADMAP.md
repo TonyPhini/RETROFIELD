@@ -24,7 +24,7 @@ sul Mac: dopo una modifica lì va fatta una build iPhone (vedi docs/SVILUPPO.md)
 **2. Topografia** (riferimento GeoMax X-PAD):
 - curve nei codici; picchettamento da coordinate scritte e da progressiva/offset;
 - osservazioni grezze per punto, punti di controllo ripetuti, rapporto di qualità;
-- formati: Shapefile; DXF con quote nelle linee, archi e spline; GSI (Leica) e JobXML
+- formati: DXF con quote nelle linee, archi e spline; GSI (Leica) e JobXML
   (Trimble); import di LandXML;
 - RINEX per il PPK, profili delle antenne (offset del centro di fase);
 - stazione totale (Leica GeoCOM), angoli in gon;

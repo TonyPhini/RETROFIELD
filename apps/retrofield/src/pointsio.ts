@@ -35,8 +35,18 @@ const NAMES: Record<'p' | 'e' | 'n' | 'z' | 'code' | 'desc', RegExp> = {
   n: /^(n|north|northing|y|nord)$/,
   z: /^(z|h|elev|elevation|height|quota|q|alt|altitude|ortho)$/,
   code: /^(code|codice|cod|feature|fc|d)$/,
-  desc: /^(desc|description|descrizione|note|notes|remark|comment)$/,
+  // «descriptio» e «descrizion»: i nomi dei campi di uno Shapefile si fermano a 10 lettere.
+  desc: /^(desc|description?|descrizione?|note|notes|remark|comment)$/,
 };
+
+/// Quale colonna è il nome, l'est, il nord, la quota, il codice (`d`) e la descrizione; -1 se manca.
+export function headerColumns(names: string[]) {
+  const lower = names.map((c) => c.toLowerCase().replace(/\(.*?\)/g, '').replace(/[^a-z_]/g, ''));
+  const at = (r: RegExp) => lower.findIndex((c) => r.test(c));
+  // Con «id» e «name» tutti e due, il nome del punto è «name».
+  const name = at(/^(name|nome|point|punto)$/);
+  return { p: name >= 0 ? name : at(NAMES.p), e: at(NAMES.e), n: at(NAMES.n), z: at(NAMES.z), d: at(NAMES.code), desc: at(NAMES.desc) };
+}
 
 function detectDelimiter(lines: string[]): string {
   const sample = lines.slice(0, 20);
@@ -95,15 +105,7 @@ export function parsePoints(text: string, order: ColumnOrder = 'auto'): ParsedPo
   if (!lines.length) return { points, skipped, delimiter, order: order === 'auto' ? 'PENZD' : order, header: null };
 
   const first = split(lines[0].l, delimiter);
-  const lower = first.map((c) => c.toLowerCase().replace(/[^a-z_]/g, ''));
-  const headerCols = {
-    p: lower.findIndex((c) => NAMES.p.test(c)),
-    e: lower.findIndex((c) => NAMES.e.test(c)),
-    n: lower.findIndex((c) => NAMES.n.test(c)),
-    z: lower.findIndex((c) => NAMES.z.test(c)),
-    d: lower.findIndex((c) => NAMES.code.test(c)),
-    desc: lower.findIndex((c) => NAMES.desc.test(c)),
-  };
+  const headerCols = headerColumns(first);
   const isHeader = first.every((c) => num(c, delimiter) == null) && headerCols.e >= 0 && headerCols.n >= 0;
   let cols: { p: number; e: number; n: number; z: number; d: number; desc?: number };
   let used: ParsedPoints['order'];

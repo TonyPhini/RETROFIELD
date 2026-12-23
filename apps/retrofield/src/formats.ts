@@ -3,20 +3,31 @@
 // - Import Leica GSI-8 / GSI-16 (codici WI 11, 71, 81, 82, 83)
 // - Export e Import Shapefile (.shp + .shx + .dbf + .prj dentro un .zip non compresso)
 
-import type { PointRecord } from './pointsio.ts';
+import { headerColumns, type PointRecord } from './pointsio.ts';
 import type { LineRecord } from './dxfin.ts';
-import { crsSystem, fromWgs84 } from './geodesy.ts';
+import { crsSystem, fromWgs84, SYSTEMS, toWgs84 } from './geodesy.ts';
 import { esriPrjWkt, WGS84_ESRI_WKT } from './crs_tools.ts';
+import { TOPO } from './newproject.ts';
 import type { Layer, Project } from './rgis.ts';
 import { attrToJs } from './rgis.ts';
 
 export interface ParsedSurveyFile {
-  format: 'LandXML' | 'Leica GSI' | 'Shapefile' | 'Pregeo' | 'GeoJSON';
+  format: 'LandXML' | 'Leica GSI' | 'Shapefile' | 'Pregeo' | 'GeoJSON' | 'RETROFIELD CSV';
   points: PointRecord[];
   lines: LineRecord[];
+  /// Il sistema delle coordinate, se il file lo dice.
+  crs?: number;
+  /// Che cosa controllare prima di importare.
+  note?: string;
 }
 
 // --- 1. Import LandXML 1.2 -------------------------------------------------
+
+const XML_NAMED: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+const unescapeXml = (s: string) =>
+  s.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (_, e: string) =>
+    e[0] === '#' ? String.fromCodePoint(/^#x/i.test(e) ? parseInt(e.slice(2), 16) : Number(e.slice(1))) : XML_NAMED[e.toLowerCase()],
+  );
 
 export function parseLandXml(xml: string): ParsedSurveyFile {
   const points: PointRecord[] = [];
@@ -24,10 +35,13 @@ export function parseLandXml(xml: string): ParsedSurveyFile {
   const byName = new Map<string, [number, number, number | null]>();
 
   for (const m of xml.matchAll(/<CgPoint\b([^>]*)>([\s\S]*?)<\/CgPoint>/gi)) {
-    const attrs = m[1];
-    const name = attrs.match(/\bname\s*=\s*"([^"]*)"/i)?.[1] ?? `P${points.length + 1}`;
-    const code = attrs.match(/\bcode\s*=\s*"([^"]*)"/i)?.[1] ?? '';
-    const desc = attrs.match(/\bdesc\s*=\s*"([^"]*)"/i)?.[1] ?? '';
+    const attr = (n: string) => {
+      const v = m[1].match(new RegExp(`\\b${n}\\s*=\\s*"([^"]*)"`, 'i'))?.[1];
+      return v == null ? null : unescapeXml(v);
+    };
+    const name = attr('name') ?? `P${points.length + 1}`;
+    const code = attr('code') ?? '';
+    const desc = attr('desc') ?? '';
     // LandXML 1.2 usa ordine «Northing Easting [Elevation]».
     const nums = m[2].trim().split(/\s+/).map(Number);
     if (nums.length >= 2 && Number.isFinite(nums[0]) && Number.isFinite(nums[1])) {
@@ -40,7 +54,7 @@ export function parseLandXml(xml: string): ParsedSurveyFile {
   }
 
   for (const m of xml.matchAll(/<(?:Breakline|PlanFeature)\b([^>]*)>([\s\S]*?)<\/(?:Breakline|PlanFeature)>/gi)) {
-    const layer = m[1].match(/\bname\s*=\s*"([^"]*)"/i)?.[1] ?? 'LINE';
+    const layer = unescapeXml(m[1].match(/\bname\s*=\s*"([^"]*)"/i)?.[1] ?? 'LINE');
     const pntList = m[2].match(/<PntList(?:2D|3D)[^>]*>([\s\S]*?)<\/PntList(?:2D|3D)>/i);
     if (pntList) {
       const is3d = /PntList3D/i.test(pntList[0]);
@@ -58,14 +72,16 @@ export function parseLandXml(xml: string): ParsedSurveyFile {
       const coords: [number, number, number | null][] = [];
       for (const r of refs) {
         const ref = r.match(/\bpntRef\s*=\s*"([^"]*)"/i)?.[1];
-        const pt = ref ? byName.get(ref) : undefined;
+        const pt = ref ? byName.get(unescapeXml(ref)) : undefined;
         if (pt) coords.push(pt);
       }
       if (coords.length >= 2) lines.push({ layer, coords, closed: false });
     }
   }
 
-  return { format: 'LandXML', points, lines };
+  const epsg = Number(xml.match(/<CoordinateSystem\b[^>]*\bepsgCode\s*=\s*"(\d+)"/i)?.[1]);
+  const crs = epsg && crsSystem(epsg) && !crsSystem(epsg)!.geographic ? { crs: epsg } : {};
+  return { format: 'LandXML', points, lines, ...crs };
 }
 
 // --- 2. Import Leica GSI-8 / GSI-16 ----------------------------------------
@@ -446,7 +462,7 @@ export function exportProjectShapefileZip(project: Project, crsCode: number | nu
   for (const l of m.layers) {
     const built = buildShpLayer(l, projectPt, notes);
     if (!built) continue;
-    let base = l.name.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 32) || `layer_${l.id}`;
+    let base = shapeName(l.name) || `layer_${l.id}`;
     while (used.has(base)) base += '_';
     used.add(base);
     entries.push({ name: `${base}.shp`, data: built.shp });
@@ -521,11 +537,195 @@ export function parseGeoJson(text: string, targetCrs: number, defaultLayer = 'GE
       }
     }
   }
-  return { format: 'GeoJSON', points, lines };
+  return { format: 'GeoJSON', points, lines, ...(crsSystem(targetCrs)?.geographic ? {} : { crs: targetCrs }) };
 }
 
-/// Legge un singolo file `.shp` binario (Point/PointZ/Polyline/PolylineZ/Polygon) in punti e linee.
-export function parseShapefile(bytes: Uint8Array, layerName = 'SHP'): ParsedSurveyFile {
+/// I file dentro uno ZIP (non compressi o «deflate», come li fanno tutti i GIS).
+export async function unpackZip(zip: Uint8Array): Promise<Map<string, Uint8Array>> {
+  const dv = new DataView(zip.buffer, zip.byteOffset, zip.byteLength);
+  let end = zip.byteLength - 22;
+  while (end >= 0 && dv.getUint32(end, true) !== 0x06054b50) end--;
+  if (end < 0) throw new Error('Not a valid ZIP file');
+  const out = new Map<string, Uint8Array>();
+  let at = dv.getUint32(end + 16, true);
+  for (let i = dv.getUint16(end + 10, true); i > 0; i--) {
+    if (at + 46 > zip.byteLength || dv.getUint32(at, true) !== 0x02014b50) throw new Error('Damaged ZIP file');
+    const [method, size, nameLen] = [dv.getUint16(at + 10, true), dv.getUint32(at + 20, true), dv.getUint16(at + 28, true)];
+    const local = dv.getUint32(at + 42, true);
+    const name = new TextDecoder().decode(zip.subarray(at + 46, at + 46 + nameLen));
+    at += 46 + nameLen + dv.getUint16(at + 30, true) + dv.getUint16(at + 32, true);
+    if (name.endsWith('/') || local + 30 > zip.byteLength) continue;
+    const from = local + 30 + dv.getUint16(local + 26, true) + dv.getUint16(local + 28, true);
+    const data = zip.slice(from, from + size);
+    if (method === 0) out.set(name, data);
+    else if (method === 8) {
+      const plain = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+      out.set(name, new Uint8Array(await new Response(plain).arrayBuffer()));
+    }
+  }
+  return out;
+}
+
+/// Le righe di un DBF: per ogni riga i testi delle colonne; `null` se la riga è cancellata.
+function parseDbf(dbf: Uint8Array, encoding: string | null): { names: string[]; rows: (string[] | null)[] } {
+  const dv = new DataView(dbf.buffer, dbf.byteOffset, dbf.byteLength);
+  if (dbf.byteLength < 33) return { names: [], rows: [] };
+  const [count, header, size] = [dv.getUint32(4, true), dv.getUint16(8, true), dv.getUint16(10, true)];
+  // Senza `.cpg`: UTF-8 se lo è davvero, altrimenti la codifica di Windows.
+  const decode = (b: Uint8Array): string => {
+    try {
+      return new TextDecoder(encoding ?? 'utf-8', { fatal: encoding == null }).decode(b);
+    } catch {
+      return new TextDecoder('windows-1252').decode(b);
+    }
+  };
+  const cols: { name: string; from: number; len: number }[] = [];
+  let from = 1;
+  for (let at = 32; at + 32 <= Math.min(header, dbf.byteLength) && dbf[at] !== 0x0d; at += 32) {
+    const raw = dbf.subarray(at, at + 11);
+    const zero = raw.indexOf(0);
+    cols.push({ name: decode(zero < 0 ? raw : raw.subarray(0, zero)), from, len: dbf[at + 16] });
+    from += dbf[at + 16];
+  }
+  const rows: (string[] | null)[] = [];
+  for (let i = 0; i < count && header + (i + 1) * size <= dbf.byteLength; i++) {
+    const row = dbf.subarray(header + i * size, header + (i + 1) * size);
+    rows.push(row[0] === 0x2a ? null : cols.map((c) => decode(row.subarray(c.from, c.from + c.len)).replace(/\0/g, '').trim()));
+  }
+  return { names: cols.map((c) => c.name), rows };
+}
+
+/// Il codice EPSG di un `.prj`: quello scritto nel file, o il sistema con lo stesso nome e gli
+/// stessi parametri fra quelli che l'app sa scrivere. `null` se non lo riconosce.
+export function crsFromPrj(wkt: string): number | null {
+  const plain = wkt.replace(/\s+/g, ' ').trim();
+  if (/^GEOGCS\["(GCS_WGS_1984|WGS 84)"/i.test(plain)) return 4326;
+  const authority = plain.match(/AUTHORITY\["EPSG",\s*"?(\d+)"?\]\s*\]$/i);
+  if (authority && crsSystem(Number(authority[1]))) return Number(authority[1]);
+  // I nomi cambiano da un programma all'altro («RDN2008_UTM_zone_33N», «RDN2008 / UTM zone 33N»).
+  const key = (w: string) => w.match(/^PROJCS\["([^"]+)"/i)?.[1].toLowerCase().replace(/[^a-z0-9]/g, '');
+  const parameters = (w: string) =>
+    Object.fromEntries([...w.matchAll(/PARAMETER\["([^"]+)",\s*([-+\d.eE]+)\]/gi)].map((m) => [m[1].toLowerCase(), Number(m[2])]));
+  const [name, mine] = [key(plain), parameters(plain)];
+  if (!name) return null;
+  for (const s of SYSTEMS) {
+    const known = esriPrjWkt(s.code);
+    if (!known || key(known) !== name) continue;
+    if (Object.entries(parameters(known)).every(([k, v]) => mine[k] == null || Math.abs(mine[k] - v) < 1e-6)) return s.code;
+  }
+  return null;
+}
+
+const withoutPath = (name: string) => name.split('/').pop()!;
+const shapeName = (layer: string) => layer.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 32);
+/// La legenda dei codici sta in un layer di punti, ma non sono punti del rilievo.
+const LEGEND = TOPO.codes;
+
+/// Uno o più Shapefile con i loro file accanto: `.shp` geometrie, `.dbf` nomi, codici, quote e
+/// descrizioni, `.prj` sistema di coordinate. Le coordinate geografiche passano a `targetCrs`.
+export function parseShapefileSet(files: Map<string, Uint8Array>, targetCrs: number): ParsedSurveyFile {
+  const find = (stem: string, ext: string) => [...files].find(([n]) => n.toLowerCase() === `${stem}.${ext}`.toLowerCase())?.[1];
+  const shapes = [...files.keys()].filter((n) => /\.shp$/i.test(n) && !/(^|\/)(__MACOSX|\.)/.test(n) && withoutPath(n) !== `${shapeName(LEGEND)}.shp`);
+  if (!shapes.length) throw new Error('No Shapefile (.shp) in this file');
+  const out: ParsedSurveyFile = { format: 'Shapefile', points: [], lines: [] };
+  const unknown = new Set<string>();
+  const read = shapes.map((shp) => {
+    const stem = shp.replace(/\.shp$/i, '');
+    const prj = find(stem, 'prj');
+    const wkt = prj ? new TextDecoder().decode(prj) : null;
+    const crs = wkt ? crsFromPrj(wkt) : null;
+    if (crs == null) unknown.add(wkt?.match(/^\s*\w+\["([^"]+)"/)?.[1] ?? 'no .prj');
+    const cpg = find(stem, 'cpg');
+    const label = cpg ? new TextDecoder().decode(cpg).trim() : '';
+    const encoding = /^(utf-?8|65001)$/i.test(label) ? 'utf-8' : /^(cp|ansi )?1252$|8859-?1$/i.test(label) ? 'windows-1252' : null;
+    const dbf = find(stem, 'dbf');
+    const table = dbf ? parseDbf(dbf, encoding) : null;
+    return { crs, shape: parseShapefile(files.get(shp)!, withoutPath(stem), table) };
+  });
+  // Tutto in un sistema solo: quello del primo file che lo dichiara, se è metrico.
+  const known = read.map((r) => r.crs).find((c) => c != null && !crsSystem(c)?.geographic);
+  const target = known ?? targetCrs;
+  for (const { crs, shape } of read) {
+    const move = (e: number, n: number): [number, number] => {
+      if (crs == null || crs === target) return [e, n];
+      const ll = crsSystem(crs)?.geographic ? { x: e, y: n } : toWgs84(crs, e, n);
+      const p = fromWgs84(target, ll.x, ll.y);
+      return [p.x, p.y];
+    };
+    for (const p of shape.points) {
+      const [e, n] = move(p.e, p.n);
+      out.points.push({ ...p, e, n });
+    }
+    for (const l of shape.lines) out.lines.push({ ...l, coords: l.coords.map(([e, n, h]) => [...move(e, n), h]) });
+  }
+  if (read.some((r) => r.crs != null)) out.crs = target;
+  if (unknown.size) out.note = `Coordinate system not recognised (${[...unknown].join(', ')}): choose it below`;
+  return out;
+}
+
+/// Righe e celle di un CSV, anche con a capo e virgole fra virgolette.
+function csvRows(text: string): string[][] {
+  const rows: string[][] = [[]];
+  let cell = '';
+  let quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) {
+      if (c !== '"') cell += c;
+      else if (text[i + 1] === '"') cell += text[++i];
+      else quoted = false;
+    } else if (c === '"') quoted = true;
+    else if (c === ',' || c === '\n') {
+      rows[rows.length - 1].push(cell.replace(/\r$/, ''));
+      cell = '';
+      if (c === '\n') rows.push([]);
+    } else cell += c;
+  }
+  if (cell || rows[rows.length - 1].length) rows[rows.length - 1].push(cell);
+  return rows.filter((r) => r.length > 1);
+}
+
+/// Il CSV unico che l'app esporta (tutti i layer, geometrie in WKT). `null` se è un altro CSV.
+export function parseProjectCsv(text: string, targetCrs: number): ParsedSurveyFile | null {
+  if (!/^\uFEFF?layer,id,geometry,x_(EPSG\d+|WGS84),/.test(text)) return null;
+  const [header, ...rows] = csvRows(text.replace(/^\uFEFF/, ''));
+  const system = header[3].slice(2);
+  const crs = system === 'WGS84' ? targetCrs : Number(system.slice(4));
+  const wktAt = header.findIndex((h) => h.startsWith('wkt_'));
+  const attributes = headerColumns(header.slice(wktAt + 1));
+  const out: ParsedSurveyFile = { format: 'RETROFIELD CSV', points: [], lines: [], crs };
+  const xy = (s: string): [number, number, null] => {
+    const [x, y] = s.trim().split(/\s+/).map(Number);
+    if (system !== 'WGS84') return [x, y, null];
+    const p = fromWgs84(targetCrs, x, y);
+    return [p.x, p.y, null];
+  };
+  for (const r of rows) {
+    if (r[0] === LEGEND) continue;
+    const get = (i: number) => (i >= 0 ? (r[wktAt + 1 + i] ?? '').trim() : '');
+    const wkt = r[wktAt] ?? '';
+    const code = get(attributes.d);
+    if (wkt.startsWith('POINT')) {
+      const [e, n] = xy(wkt.slice(wkt.indexOf('(') + 1, -1));
+      const h = get(attributes.z);
+      out.points.push({ name: get(attributes.p) || r[1], e, n, h: h && Number.isFinite(Number(h)) ? Number(h) : null, code, description: get(attributes.desc) });
+    } else if (/^(MULTI)?(LINESTRING|POLYGON)/.test(wkt)) {
+      for (const part of wkt.matchAll(/\(([^()]+)\)/g)) {
+        const coords = part[1].split(',').map(xy);
+        if (coords.length >= 2) out.lines.push({ layer: code || r[0], coords, closed: wkt.includes('POLYGON') });
+      }
+    }
+  }
+  return out;
+}
+
+/// Legge un singolo file `.shp` binario (Point/PointZ/Polyline/PolylineZ/Polygon) in punti e linee;
+/// `table` sono gli attributi, riga per riga.
+export function parseShapefile(
+  bytes: Uint8Array,
+  layerName = 'SHP',
+  table: { names: string[]; rows: (string[] | null)[] } | null = null,
+): ParsedSurveyFile {
   const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (bytes.byteLength < 100 || dv.getInt32(0, false) !== 9994) {
     throw new Error('Not a valid ESRI Shapefile (.shp)');
@@ -534,6 +734,8 @@ export function parseShapefile(bytes: Uint8Array, layerName = 'SHP'): ParsedSurv
   const lines: LineRecord[] = [];
   let pos = 100;
   let recNo = 0;
+  const cols = headerColumns(table?.names ?? []);
+  const cell = (i: number) => (i >= 0 ? (table?.rows[recNo - 1]?.[i] ?? '') : '');
 
   while (pos + 8 <= bytes.byteLength) {
     const contentLenBytes = dv.getInt32(pos + 4, false) * 2;
@@ -541,11 +743,17 @@ export function parseShapefile(bytes: Uint8Array, layerName = 'SHP'): ParsedSurv
     if (contentLenBytes < 4 || pos + contentLenBytes > bytes.byteLength) break;
     recNo++;
     const st = dv.getInt32(pos, true);
+    // Una riga cancellata nel DBF: l'elemento non c'è più.
+    if (table?.rows[recNo - 1] === null) {
+      pos += contentLenBytes;
+      continue;
+    }
     if (st === 1 || st === 11 || st === 21) {
       const e = dv.getFloat64(pos + 4, true);
       const n = dv.getFloat64(pos + 12, true);
-      const h = st === 11 && contentLenBytes >= 28 ? dv.getFloat64(pos + 20, true) : null;
-      points.push({ name: `P${recNo}`, e, n, h, code: layerName, description: '' });
+      const written = cell(cols.z) ? Number(cell(cols.z).replace(',', '.')) : NaN;
+      const h = st === 11 && contentLenBytes >= 28 ? dv.getFloat64(pos + 20, true) : Number.isFinite(written) ? written : null;
+      points.push({ name: cell(cols.p) || `P${recNo}`, e, n, h, code: cell(cols.d) || layerName, description: cell(cols.desc) });
     } else if (st === 3 || st === 5 || st === 13 || st === 15) {
       const numParts = dv.getInt32(pos + 36, true);
       const numPts = dv.getInt32(pos + 40, true);
@@ -560,11 +768,14 @@ export function parseShapefile(bytes: Uint8Array, layerName = 'SHP'): ParsedSurv
         allPts.push([dv.getFloat64(p, true), dv.getFloat64(p + 8, true), null]);
         p += 16;
       }
+      // PolylineZ e PolygonZ: dopo i vertici, minimo e massimo e poi le quote.
+      if ((st === 13 || st === 15) && p + 16 + numPts * 8 <= pos + contentLenBytes)
+        for (let i = 0; i < numPts; i++) allPts[i][2] = dv.getFloat64(p + 16 + i * 8, true);
       for (let i = 0; i < numParts; i++) {
         const start = partStarts[i];
         const end = i + 1 < numParts ? partStarts[i + 1] : numPts;
         const coords = allPts.slice(start, end);
-        if (coords.length >= 2) lines.push({ layer: layerName, coords, closed: st === 5 || st === 15 });
+        if (coords.length >= 2) lines.push({ layer: cell(cols.d) || layerName, coords, closed: st === 5 || st === 15 });
       }
     }
     pos += contentLenBytes;

@@ -255,3 +255,16 @@ Limiti da tenere presenti (*ipotesi da verificare sul campo*, non ancora misurat
   se le prove lo confermano si passa alla lettura nativa (CoreMotion, nord vero);
 - la precisione attesa è quella di una bussola da geologo economica, non di uno strumento
   di riferimento: per lavori pubblicati va confrontata con una bussola Brunton o Freiberg.
+
+La stessa bussola serve a «Offset» e alla direzione scritta nelle foto (`ui/compass.ts`):
+
+- Android dà due eventi: solo quello «absolute» è riferito al nord, l'altro parte da una direzione
+  qualsiasi e non si usa. L'iPhone chiede un permesso, dentro un tocco;
+- la direzione è quella della fotocamera sul retro; col telefono piatto, quella del lato alto;
+- in **Offset** la lettura è magnetica e le coordinate seguono il nord della carta: l'app aggiunge la
+  declinazione impostata (la stessa del clinometro; **di partenza è 0**, in Italia va messa) e toglie la
+  convergenza dei meridiani. Restano i circa 5° della bussola: 44 cm a 5 m. Per misurare si usa un
+  azimut letto con uno strumento, o due distanze da punti noti;
+- nelle **foto** si scrive la direzione magnetica, dichiarata come tale (`GPSImgDirectionRef = M`).
+  Fotocamera, focale, fuso orario e orientamento sono quelli del file originale. Una foto presa dalla
+  galleria tiene la sua data e la sua direzione, non quelle del momento in cui la si allega.

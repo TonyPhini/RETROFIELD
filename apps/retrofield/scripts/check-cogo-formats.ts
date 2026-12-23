@@ -17,7 +17,9 @@ import {
   computeQualityReport,
   computeTraverse,
 } from '../src/cogo.ts';
-import { exportProjectShapefileZip, parseGsi, parseLandXml, parseShapefile } from '../src/formats.ts';
+import { esriPrjWkt } from '../src/crs_tools.ts';
+import { crsFromPrj, exportProjectShapefileZip, parseGsi, parseLandXml, parseProjectCsv, parseShapefile, parseShapefileSet, unpackZip } from '../src/formats.ts';
+import { fromWgs84, SYSTEMS } from '../src/geodesy.ts';
 import { nmeaWithChecksum, renderSkyplotSvg, renderSnrBarsSvg } from '../src/skyplot.ts';
 import { newProject } from '../src/newproject.ts';
 import { cameraToView, viewToCamera } from '../src/rgis.ts';
@@ -290,5 +292,38 @@ const rings = [0, 1].map((k) => {
 const signed = (r: number[][]) => r.slice(1).reduce((s, p, i) => s + (r[i][0] - r[0][0]) * (p[1] - r[0][1]) - (p[0] - r[0][0]) * (r[i][1] - r[0][1]), 0) / 2;
 assert.ok(signed(rings[0]) < 0 && signed(rings[1]) > 0, 'outline clockwise, hole counter-clockwise');
 if (process.env.SHP_OUT) (await import('node:fs')).writeFileSync(process.env.SHP_OUT, manyZip);
+
+// 9. L'app riapre quello che esporta: Shapefile (.zip) e CSV unico, con nomi, codici e quote
+const back = newProject('Back', 'topo', [15.001, 42.0], 7792);
+const survey = back.maps[0].layers.find((l) => l.name === 'Survey points')!;
+const value: Record<string, unknown> = { name: { Text: 'M 1' }, code: { Text: 'MU' }, elevation: { Float: 950.125 }, description: { Text: 'È qui, "angolo"' } };
+survey.dataset.features.push({ id: 7, geometry: { Point: { x: 15.001, y: 42.0 } }, attrs: survey.dataset.fields.map((f) => value[f.name] ?? 'Null') } as any);
+const expected = fromWgs84(7792, 15.001, 42.0);
+const same = (got: ReturnType<typeof parseShapefileSet>, what: string) => {
+  assert.equal(got.crs, 7792, `${what}: system`);
+  assert.equal(got.points.length, 1, what);
+  const p = got.points[0];
+  assert.deepEqual([p.name, p.code, p.h, p.description], ['M 1', 'MU', 950.125, 'È qui, "angolo"'], what);
+  near(p.e, expected.x, 1e-3, `${what} E`);
+  near(p.n, expected.y, 1e-3, `${what} N`);
+};
+same(parseShapefileSet(await unpackZip(exportProjectShapefileZip(back, 7792)), 32633), 'zip in the project system');
+same(parseShapefileSet(await unpackZip(exportProjectShapefileZip(back, null)), 7792), 'zip in WGS84');
+const csvText =
+  '\uFEFFlayer,id,geometry,x_EPSG7792,y_EPSG7792,lon_WGS84,lat_WGS84,wkt_EPSG7792,Name,Code,Elevation (m a.s.l.),description\r\n' +
+  `Survey points,7,Point,${expected.x},${expected.y},15.001,42,POINT (${expected.x} ${expected.y}),M 1,MU,950.125,"È qui, ""angolo"""\r\n` +
+  'Point codes,1,Point,1,2,3,4,POINT (1 2),,MU,,Wall\r\n' +
+  'Linework,1,Polyline,,,,,"LINESTRING (1 2, 3 4, 5 6)",,MU,,"due\nrighe"\r\n';
+same({ ...parseProjectCsv(csvText, 32633)! }, 'CSV');
+assert.deepEqual(parseProjectCsv(csvText, 7792)!.lines, [{ layer: 'MU', coords: [[1, 2, null], [3, 4, null], [5, 6, null]], closed: false }]);
+assert.equal(parseProjectCsv('1,292948.962,4652799.806,231.450,CS\n', 7792), null);
+for (const s of SYSTEMS.filter((s) => !s.geographic)) if (esriPrjWkt(s.code)) assert.equal(crsFromPrj(esriPrjWkt(s.code)!), s.code, `.prj of ${s.name}`);
+assert.equal(crsFromPrj('PROJCS["Unknown_Grid",GEOGCS["x"],PARAMETER["Central_Meridian",11.0]]'), null);
+await assert.rejects(unpackZip(new Uint8Array(100)), /valid ZIP/);
+if (process.env.SHP_IN)
+  for (const zipFile of process.env.SHP_IN.split(' ')) {
+    const got = parseShapefileSet(await unpackZip(new Uint8Array((await import('node:fs')).readFileSync(zipFile))), 7792);
+    console.log(zipFile.split('/').pop(), got.crs, got.note ?? '', JSON.stringify(got.points), got.lines.length ? JSON.stringify(got.lines) : '');
+  }
 
 console.log('cogo & formats: inverse, polar, intersect, offset, quality, LandXML, GSI, Shapefile OK');

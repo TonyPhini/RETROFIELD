@@ -4,7 +4,7 @@ import { crsSystem, fromWgs84, projectCrs, SYSTEMS, toWgs84 } from '../geodesy';
 import { CATASTO_READY, cassiniToWgs84, nearestCatastoOrigin, parsePregeoDat } from '../catasto';
 import { COLUMN_ORDERS, parsePoints, swappedShare, type ColumnOrder, type ParsedPoints } from '../pointsio';
 import { decodeDxf, parseDxf, type LineRecord, type ParsedDxf } from '../dxfin';
-import { parseGeoJson, parseGsi, parseLandXml, parseShapefile, type ParsedSurveyFile } from '../formats';
+import { parseGeoJson, parseGsi, parseLandXml, parseProjectCsv, parseShapefileSet, unpackZip, type ParsedSurveyFile } from '../formats';
 
 import { $, esc, icon } from './dom';
 import { persist } from './form';
@@ -41,8 +41,8 @@ export function showImportPoints() {
   const sheet = openSheet(
     `<div class="sheet-head"><div><div class="eyebrow">Points from a file</div><h2>Import points</h2></div>
       <button class="icon-btn" data-close>${icon('x')}</button></div>
-    <p class="muted">DXF, LandXML (.xml), Leica GSI (.gsi), Shapefile (.shp), GeoJSON (.geojson), or CSV/TXT from a total station/GNSS: points and lines imported as Design or Control points.</p>
-    <label class="btn wide">${icon('plus')} Choose a file…<input type="file" accept=".dxf,.xml,.gsi,.shp,.geojson,.json,.csv,.txt,.pts,.xyz,text/plain,text/csv,text/xml,application/xml,application/geo+json,application/json,image/vnd.dxf,application/dxf" hidden id="ip-file"></label>
+    <p class="muted">DXF, LandXML (.xml), Leica GSI (.gsi), Shapefile (the .zip, or .shp, .dbf and .prj chosen together), GeoJSON (.geojson), a CSV exported by RETROFIELD, or CSV/TXT from a total station/GNSS: points and lines imported as Design or Control points.</p>
+    <label class="btn wide">${icon('plus')} Choose a file…<input type="file" multiple accept=".dxf,.xml,.gsi,.zip,.shp,.shx,.dbf,.prj,.cpg,application/zip,.geojson,.json,.csv,.txt,.pts,.xyz,text/plain,text/csv,text/xml,application/xml,application/geo+json,application/json,image/vnd.dxf,application/dxf" hidden id="ip-file"></label>
     <div id="ip-body" hidden>
       <div class="field" id="ip-order-field"><label for="ip-order">Columns</label><select id="ip-order">${COLUMN_ORDERS.map((o) => `<option value="${o}">${esc(ORDER_LABEL[o])}</option>`).join('')}</select></div>
       <div class="field" id="ip-crs-field"><label for="ip-crs">Coordinates are in</label><select id="ip-crs">${metric
@@ -66,13 +66,16 @@ export function showImportPoints() {
   let structured: ParsedSurveyFile | null = null;
   const order = $<HTMLSelectElement>('#ip-order', sheet);
   const crs = $<HTMLSelectElement>('#ip-crs', sheet);
+  // Se il file dice in che sistema è, non si chiede (e non si può sbagliare a scegliere).
+  const fileCrs = () => structured?.crs ?? Number(crs.value);
   const render = () => {
+    $('#ip-crs-field', sheet).hidden = target.value === 'control' || structured?.crs != null;
     if (dxf) parsed = { points: dxf.points, skipped: [], delimiter: '', order: 'header', header: null };
     else if (structured) parsed = { points: structured.points, skipped: [], delimiter: '', order: 'header', header: null };
     else parsed = parsePoints(text, order.value as ColumnOrder);
     const p = parsed;
     const extraLines = dxf?.lines ?? structured?.lines ?? [];
-    const swapped = crsSystem(Number(crs.value))?.name.includes('UTM') && swappedShare(p.points) > 0.5;
+    const swapped = crsSystem(fileCrs())?.name.includes('UTM') && swappedShare(p.points) > 0.5;
     const how = dxf
       ? `DXF ${dxf.version}${dxf.lines.length ? ` · ${dxf.lines.length} lines (${[...new Set(dxf.lines.map((l) => l.layer))].slice(0, 4).join(', ')})` : ''}`
       : structured
@@ -83,7 +86,9 @@ export function showImportPoints() {
     const linesNote = extraLines.length && target.value === 'control' ? '<br><span class="warn">Lines go only into Design lines: choose «Design points» to import them too.</span>' : '';
     $('#ip-info', sheet).innerHTML = `<b>${p.points.length} points</b> in ${esc(fileName)} · ${esc(how)}${
       p.skipped.length ? ` · ${p.skipped.length} lines skipped (first: line ${p.skipped[0].line})` : ''
-    }${swapped ? `<br><span class="warn">Easting is larger than northing: ${dxf || structured ? 'check the CRS of the file' : 'the E and N columns look swapped. Try P, N, E, Z'}.</span>` : ''}${linesNote}`;
+    }${swapped ? `<br><span class="warn">Easting is larger than northing: ${dxf || structured ? 'check the CRS of the file' : 'the E and N columns look swapped. Try P, N, E, Z'}.</span>` : ''}${
+      structured?.crs != null ? `<br>Coordinates in ${esc(crsSystem(structured.crs)?.name ?? `EPSG:${structured.crs}`)}` : ''
+    }${structured?.note ? `<br><span class="warn">${esc(structured.note)}.</span>` : ''}${linesNote}`;
     $('#ip-preview', sheet).innerHTML = p.points
       .slice(0, 6)
       .map((r) => `<tr><td><b>${esc(r.name)}</b></td><td>${esc(r.code)}</td><td class="num">${r.e.toFixed(3)}</td><td class="num">${r.n.toFixed(3)}</td><td class="num">${r.h == null ? '' : r.h.toFixed(3)}</td></tr>`)
@@ -92,9 +97,14 @@ export function showImportPoints() {
   };
   const target = $<HTMLSelectElement>('#ip-target', sheet);
   $<HTMLInputElement>('#ip-file', sheet).onchange = async (ev) => {
-    const f = (ev.target as HTMLInputElement).files?.[0];
+    const picked = [...((ev.target as HTMLInputElement).files ?? [])];
+    // Di uno Shapefile si scelgono anche i file accanto: conta il `.shp`.
+    const f = picked.find((x) => /\.shp$/i.test(x.name)) ?? picked[0];
     if (!f) return;
-    if (f.size > 50_000_000) return toast('File too large (over 50 MB)');
+    if (picked.reduce((s, x) => s + x.size, 0) > 50_000_000) return toast('File too large (over 50 MB)');
+    if (/\.(dbf|prj|shx|cpg)$/i.test(f.name)) return toast('Choose the .shp too (with its .dbf and .prj)', 6000);
+    const bytes = async (x: File) => new Uint8Array(await x.arrayBuffer());
+    const metricCrs = Number(crs.value) || project || 7791;
     fileName = f.name;
     dxf = null;
     structured = null;
@@ -115,12 +125,22 @@ export function showImportPoints() {
         });
         structured = { format: 'Pregeo', points: pts, lines: [] };
       }
-      else if (/\.shp$/i.test(f.name)) structured = parseShapefile(new Uint8Array(await f.arrayBuffer()), f.name.replace(/\.shp$/i, ''));
-      else if (/\.(geojson|json)$/i.test(f.name)) {
-        const code = Number(crs.value) || project || 7791;
-        structured = parseGeoJson(await f.text(), code, f.name.replace(/\.(geojson|json)$/i, ''));
+      else if (/\.zip$/i.test(f.name)) structured = parseShapefileSet(await unpackZip(await bytes(f)), metricCrs);
+      else if (/\.shp$/i.test(f.name)) {
+        const stem = f.name.replace(/\.shp$/i, '');
+        const set = new Map<string, Uint8Array>();
+        for (const x of picked) if (x.name.replace(/\.\w+$/, '') === stem) set.set(x.name, await bytes(x));
+        structured = parseShapefileSet(set, metricCrs);
+        if (!set.has(`${stem}.dbf`) && ![...set.keys()].some((n) => /\.dbf$/i.test(n)))
+          structured.note = [structured.note, 'Names and codes are in the .dbf file: choose it together with the .shp, or choose the .zip'].filter(Boolean).join('. ');
       }
-      else text = await f.text();
+      else if (/\.(geojson|json)$/i.test(f.name)) {
+        structured = parseGeoJson(await f.text(), metricCrs, f.name.replace(/\.(geojson|json)$/i, ''));
+      }
+      else {
+        text = await f.text();
+        structured = parseProjectCsv(text, metricCrs);
+      }
     } catch (e) {
       return toast((e as Error).message, 6000);
     }
@@ -132,7 +152,6 @@ export function showImportPoints() {
   crs.onchange = render;
   target.onchange = () => {
     const control = target.value === 'control';
-    $('#ip-crs-field', sheet).hidden = control;
     $('#ip-control-note', sheet).hidden = !control;
     render();
   };
@@ -140,7 +159,17 @@ export function showImportPoints() {
     if (!parsed) return;
     const t = target.value as Target;
     // Punti d'appoggio: coordinate note così come sono; la geometria provvisoria nel sistema del progetto.
-    const code = t === 'control' ? (project ?? Number(crs.value)) : Number(crs.value);
+    const code = t === 'control' ? (project ?? Number(crs.value)) : fileCrs();
+    // Le coordinate note vanno nel sistema del progetto: se il file dichiara il suo, si convertono.
+    if (t === 'control' && structured?.crs != null && structured.crs !== code && !crsSystem(code)?.geographic)
+      parsed = {
+        ...parsed,
+        points: parsed.points.map((p) => {
+          const ll = toWgs84(structured!.crs!, p.e, p.n);
+          const c = fromWgs84(code, ll.x, ll.y);
+          return { ...p, e: c.x, n: c.y };
+        }),
+      };
     const lines = t === 'design' ? (dxf?.lines ?? structured?.lines ?? []) : [];
     const n = await importInto(t, parsed, code, fileName, lines);
     if (n == null) return;
@@ -248,7 +277,8 @@ function addDesignLines(lines: LineRecord[], code: number, source: string): numb
   const L = layerByName(TOPO.designLines) ?? addProjectLayer(activeMap(), DESIGN_LINES_LAYER, [c.lng, c.lat]);
   const count = new Map<string, number>();
   for (const l of lines) {
-    const pts = l.closed ? [...l.coords, l.coords[0]] : l.coords;
+    const [first, last] = [l.coords[0], l.coords[l.coords.length - 1]];
+    const pts = l.closed && (first[0] !== last[0] || first[1] !== last[1]) ? [...l.coords, first] : l.coords;
     const ll = pts.map(([e, n]) => {
       const w = toWgs84(code, e, n);
       return [w.x, w.y] as [number, number];
