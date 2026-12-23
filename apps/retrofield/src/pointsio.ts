@@ -170,18 +170,46 @@ export function parsePoints(text: string, order: ColumnOrder = 'auto'): ParsedPo
     points.push(point);
   }
   const notes = [...left].map(([why, n]) => `${why} (${n} point${n === 1 ? '' : 's'}, value left out)`);
-  // Senza geoide un programma scrive la quota ellissoidica in tutte e due le colonne.
-  const both = points.filter((p) => p.h != null && typeof p.quality?.h_ell === 'number');
-  if (both.length && both.every((p) => Math.abs(p.h! - (p.quality!.h_ell as number)) < 0.001))
-    notes.push('elevation and h_ell are the same: these heights are ellipsoidal, not above sea level');
-  // Il contrario: solo l'ellissoidica. Senza quota sul mare superfici e volumi saltano questi punti.
-  const only = points.filter((p) => p.h == null && typeof p.quality?.h_ell === 'number').length;
-  if (only) notes.push(`${only === 1 ? '1 point has' : `${only} points have`} no elevation above sea level, only the ellipsoidal height: surfaces and volumes will not use ${only === 1 ? 'it' : 'them'}`);
+  const flat = onlyEllipsoidal(points);
+  if (flat.length)
+    notes.push(
+      flat[0].h == null
+        ? `${flat.length === 1 ? '1 point has' : `${flat.length} points have`} no elevation above sea level, only the ellipsoidal height`
+        : 'elevation and h_ell are the same: these heights are ellipsoidal, not above sea level',
+    );
   const out: ParsedPoints = { points, skipped, delimiter, order: used, header: isHeader ? first : null };
   if (notes.length) out.notes = notes;
   if (systems.size > 1) out.epsg = 'mixed';
   else if (systems.size === 1 && !systems.has(0)) out.epsg = [...systems][0];
   return out;
+}
+
+const ellipsoidal = (p: PointRecord) => (typeof p.quality?.h_ell === 'number' ? p.quality.h_ell : null);
+
+/// I punti che hanno solo la quota ellissoidica: la quota sul mare manca, oppure (senza geoide
+/// certi programmi fanno così) è la stessa in tutto il file.
+export function onlyEllipsoidal(points: PointRecord[]): PointRecord[] {
+  const both = points.filter((p) => p.h != null && ellipsoidal(p) != null);
+  const copied = both.length > 0 && both.every((p) => Math.abs(p.h! - ellipsoidal(p)!) < 0.001);
+  return points.filter((p) => ellipsoidal(p) != null && (p.h == null || copied));
+}
+
+/// La quota sul mare dei punti che hanno solo l'ellissoidica: h − N, al millimetro come i punti
+/// misurati col ricevitore. `undulation` dà N nel punto (null = nessun geoide: resta com'è).
+export function seaLevelHeights(points: PointRecord[], undulation: (p: PointRecord) => number | null) {
+  const flat = new Set(onlyEllipsoidal(points));
+  let computed = 0;
+  let min = Infinity;
+  let max = -Infinity;
+  const out = points.map((p) => {
+    const n = flat.has(p) ? undulation(p) : null;
+    if (n == null) return p;
+    computed++;
+    min = Math.min(min, n);
+    max = Math.max(max, n);
+    return { ...p, h: Math.round((ellipsoidal(p)! - n) * 1000) / 1000 };
+  });
+  return { points: out, computed, missing: flat.size - computed, min, max };
 }
 
 /// Quanti punti hanno l'est più grande del nord: in UTM (emisfero nord) vuol dire quasi sempre

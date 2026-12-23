@@ -63,8 +63,12 @@ ha letto lascia la colonna vuota.
   un'altra unità) **non si salva** e l'app dice quale. Il punto si importa lo stesso.
 - Se `gnss_sh` o `gnss_sv` mancano ma c'è la covarianza, si ricavano da lì.
 - Se `elevation` e `h_ell` sono uguali in tutti i punti, l'app avvisa che le quote sono ellissoidiche.
-- Se un punto ha `h_ell` ma non `elevation`, si importa senza quota e l'app avvisa: superfici e volumi
-  non lo usano. L'app non ricava da sola la quota sul mare.
+- Se i punti hanno solo la quota ellissoidica (`elevation` vuota, o uguale a `h_ell` in tutto il
+  file), l'app chiede se calcolare quella sul mare: `h_ell` meno il geoide usato in quel posto (uno
+  caricato, altrimenti EGM2008 sull'Italia), come per i punti misurati col ricevitore. `h_ell` resta
+  salvata. Con «Keep the heights as in the file», o dove nessun geoide copre il punto, la quota resta
+  com'è: se è vuota, superfici e volumi non usano il punto. Vale per Survey points e Design points,
+  non per i punti d'appoggio, le cui quote note non si toccano.
 - `gnss_sh` e `gnss_sv` restano quelle del file anche se la covarianza ne darebbe altre: nei lavori
   X-PAD il rapporto va da 0,4 a 4,2. La covarianza si scarta solo se la σ in pianta è diversa di oltre
   10 volte (di solito vuol dire che non è in m²).
@@ -74,4 +78,7 @@ ha letto lascia la colonna vuota.
 - RETROFIELD legge messaggi NMEA, che non portano la covarianza: le colonne `cov_*` restano vuote per
   i punti misurati con l'app e si riempiono solo da un file.
 - Le coordinate hanno tre decimali (1 mm).
+- La quota calcolata dal geoide vale quanto il geoide e quanto `h_ell`: se il programma di partenza
+  non ha tolto la palina, l'errore passa intero. Il nome del geoide si legge nella domanda e nel
+  messaggio finale, ma non si salva nel punto.
 - `h_ell`, `time_utc` e `base` si salvano solo nei progetti creati da questa versione in poi.

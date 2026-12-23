@@ -19,7 +19,7 @@ export default defineConfig({
     // La tabella dei sistemi di riferimento sta nella libreria Rust (crates/retrofield-geodesy).
     fs: { allow: ['..', '../../crates/retrofield-geodesy/data'] },
     // In sviluppo nel browser le chiamate /api vanno al server di sync locale (cargo run -p retrofield-server).
-    proxy: { '/api': 'http://127.0.0.1:8787' },
+    proxy: { '/api': `http://127.0.0.1:${process.env.E2E_SERVER_PORT ?? 8787}` },
   },
   envPrefix: ['VITE_', 'TAURI_ENV_'],
   define: { __APP_VERSION__: JSON.stringify(pkg.version) },

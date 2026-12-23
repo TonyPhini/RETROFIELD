@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 
 import { QUALITY_FIELDS, utcTime } from '../src/pointquality.ts';
-import { parsePoints, toPointsCsv } from '../src/pointsio.ts';
+import { onlyEllipsoidal, parsePoints, seaLevelHeights, toPointsCsv } from '../src/pointsio.ts';
 
 const HEADER = 'name,easting,northing,elevation,code,description,gnss_sol,gnss_sh,gnss_sv,gnss_sat,gnss_pdop,gnss_ep,gnss_spr,gnss_age,gnss_ant,gnss_corr,h_ell,time_utc,base,cov_ee,cov_en,cov_eu,cov_nn,cov_nu,cov_uu,epsg';
 
@@ -82,9 +82,22 @@ r = parsePoints(`${HEADER}
 104,418484.1059,4761280.0223,,,,float,0.0361,0.1015,11,2.800,15,,,pole 1.800 m + APC 0.078 m,,13.8185,,9001,0.000289000,-0.000000000,0.001118600,0.000324000,-0.000778320,0.008836001,32633
 `);
 assert.equal(r.epsg, 32633);
-assert.deepEqual(r.notes, ['3 points have no elevation above sea level, only the ellipsoidal height: surfaces and volumes will not use them']);
+assert.deepEqual(r.notes, ['3 points have no elevation above sea level, only the ellipsoidal height']);
 assert.ok(r.points.every((p) => p.h === null && Object.keys(p.quality!).length === 15));
 assert.equal(r.points[2].quality!.gnss_sh, 0.0361, 'la σ dichiarata non si ricalcola');
+
+// La quota sul mare dal geoide: h − N al millimetro, l'ellissoidica resta, chi non è coperto pure
+let sea = seaLevelHeights(r.points, (p) => (p.name === '104' ? null : 44.4447));
+assert.deepEqual([sea.computed, sea.missing, sea.min, sea.max], [2, 1, 44.4447, 44.4447]);
+assert.deepEqual(sea.points.map((p) => p.h), [-32.099, -30.779, null]);
+assert.equal(sea.points[0].quality!.h_ell, 12.3456);
+assert.equal(r.points[0].h, null, 'i punti letti dal file non cambiano');
+// La stessa quota nelle due colonne vuol dire ellissoidica; una quota vera sul mare non si tocca
+sea = seaLevelHeights(parsePoints('name,easting,northing,elevation,h_ell\nA,1,2,700,700\nB,1,2,701.5,701.5\n').points, () => 48);
+assert.deepEqual(sea.points.map((p) => p.h), [652, 653.5]);
+const mixed = parsePoints('name,easting,northing,elevation,h_ell\nA,1,2,700,748\nB,1,2,,749\nC,1,2,650,\nD,1,2,749,749\n').points;
+assert.deepEqual(onlyEllipsoidal(mixed).map((p) => p.name), ['B']);
+assert.deepEqual(seaLevelHeights(mixed, () => 48).points.map((p) => p.h), [700, 701, 650, 749]);
 
 // Sistema: righe in disaccordo, riga vuota, non un numero
 const two = (a: string, b: string) => parsePoints(`name,easting,northing,epsg\nA,1,2,${a}\nB,1,2,${b}\n`).epsg;

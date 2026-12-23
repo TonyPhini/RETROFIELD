@@ -6,6 +6,7 @@
 //
 // Uso, da apps/retrofield:   npm run e2e            (tutto)
 //                           npm run e2e -- sync    (solo i passi che iniziano con «sync»)
+// Più giri insieme: E2E_PORT ed E2E_SERVER_PORT diverse, ognuno con «demo project» per primo.
 // Avvia da solo Vite (porta 5173) e il server di sincronizzazione (porta 8787, dati in una
 // cartella temporanea) e li chiude alla fine. Chrome: CHROME_PATH, altrimenti quello installato.
 // È questo giro ad aver trovato, il 4/11/2026, i punti persi durante la sincronizzazione.
@@ -18,7 +19,9 @@ import puppeteer from 'puppeteer-core';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const REPO = resolve(ROOT, '../..');
-const URL0 = 'http://localhost:5173/';
+const PORT = process.env.E2E_PORT ?? '5173';
+const SERVER_PORT = process.env.E2E_SERVER_PORT ?? '8787';
+const URL0 = `http://localhost:${PORT}/`;
 const only = process.argv.slice(2);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const tmp = mkdtempSync(join(tmpdir(), 'retrofield-e2e-'));
@@ -58,15 +61,15 @@ function start(cmd: string, args: string[], cwd: string, quiet = false) {
 const stopAll = () => children.forEach((c) => c.kill('SIGTERM'));
 process.on('exit', stopAll);
 
-start('cargo', ['run', '-q', '-p', 'retrofield-server', '--', '--data', join(tmp, 'server'), '--port', '8787'], REPO);
-start('npx', ['vite', '--port', '5173', '--strictPort'], ROOT, true);
-const SERVER = 'http://127.0.0.1:8787';
+start('cargo', ['run', '-q', '-p', 'retrofield-server', '--', '--data', join(tmp, 'server'), '--port', SERVER_PORT], REPO);
+start('npx', ['vite', '--port', PORT, '--strictPort'], ROOT, true);
+const SERVER = `http://127.0.0.1:${SERVER_PORT}`;
 await waitFor(`${SERVER}/api/projects`, 'sync server');
 await waitFor(URL0, 'Vite');
 
 const browser = await puppeteer.launch({ executablePath: chrome(), headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'] });
 const ctx = await browser.createBrowserContext();
-await ctx.overridePermissions('http://localhost:5173', ['geolocation', 'accelerometer', 'gyroscope', 'magnetometer']);
+await ctx.overridePermissions(`http://localhost:${PORT}`, ['geolocation', 'accelerometer', 'gyroscope', 'magnetometer']);
 const p = await ctx.newPage();
 await p.setViewport({ width: 430, height: 900 });
 await p.setGeolocation({ latitude: 41.9028, longitude: 12.4964, accuracy: 3 });
@@ -782,19 +785,19 @@ await step('photo 1-bit stamp + EXIF GPS + sketch text dialog + 360 viewer + ser
   await sleep(700);
   // Sincronizza sul server e verifica dashboard, /files, /diff e /download
   await click('#btn-sync', 2500);
-  const srvProjects = (await (await fetch('http://127.0.0.1:8787/api/projects')).json()) as { name: string; version: number }[];
+  const srvProjects = (await (await fetch(`${SERVER}/api/projects`)).json()) as { name: string; version: number }[];
   check(srvProjects.length === 1 && srvProjects[0].version >= 2, `server projects: ${JSON.stringify(srvProjects)}`);
   const pname = srvProjects[0].name;
-  const dashHtml = await (await fetch('http://127.0.0.1:8787/dashboard')).text();
+  const dashHtml = await (await fetch(`${SERVER}/dashboard`)).text();
   check(/RETROFIELD SERVER/.test(dashHtml), 'dashboard HTML invalid');
-  const srvFiles = (await (await fetch(`http://127.0.0.1:8787/api/projects/${encodeURIComponent(pname)}/files`)).json()) as { path: string; size: number }[];
+  const srvFiles = (await (await fetch(`${SERVER}/api/projects/${encodeURIComponent(pname)}/files`)).json()) as { path: string; size: number }[];
   check(srvFiles.some((f) => f.path.startsWith('foto/')), `photo not uploaded to server: ${JSON.stringify(srvFiles)}`);
   const photoPath = srvFiles.find((f) => f.path.startsWith('foto/'))!.path;
-  const photoRes = await fetch(`http://127.0.0.1:8787/api/projects/${encodeURIComponent(pname)}/files/${photoPath}`);
+  const photoRes = await fetch(`${SERVER}/api/projects/${encodeURIComponent(pname)}/files/${photoPath}`);
   check(photoRes.ok && (await photoRes.arrayBuffer()).byteLength > 500, 'uploaded photo fetch failed');
-  const diffJson = (await (await fetch(`http://127.0.0.1:8787/api/projects/${encodeURIComponent(pname)}/diff/1/2`)).json()) as { from: number; to: number };
+  const diffJson = (await (await fetch(`${SERVER}/api/projects/${encodeURIComponent(pname)}/diff/1/2`)).json()) as { from: number; to: number };
   check(diffJson.from === 1 && diffJson.to === 2, `diff endpoint failed: ${JSON.stringify(diffJson)}`);
-  const dlRes = await fetch(`http://127.0.0.1:8787/api/projects/${encodeURIComponent(pname)}/download`);
+  const dlRes = await fetch(`${SERVER}/api/projects/${encodeURIComponent(pname)}/download`);
   check(dlRes.ok && /"Contours"/.test(await dlRes.text()), 'download .rgis missing Contours');
 });
 
@@ -1039,6 +1042,33 @@ await step('exchange CSV: points measured with another program keep their qualit
   check(got.every((q: any) => Math.hypot(q.x - q.easting, q.y - q.northing) < 0.001), `coordinates: ${JSON.stringify(got)}`);
   check(after.lines === before.lines + 1, `the wall of the file: ${before.lines} → ${after.lines} lines`);
 
+  // Un lavoro X-PAD senza geoide: solo la quota ellissoidica. Quella sul mare si calcola, ma a
+  // richiesta; annullando non entra niente.
+  const flat = (n: string) => `${n},291020.000,4641005.000,,,,fix,0.0164,12,98.7654,,9001,,,,32633`;
+  await open('flat.csv', [flat('XP8'), flat('XP9')]);
+  check(/2 points have no elevation above sea level/.test(await text('#ip-info')) && /compute the elevation from the geoid/.test(await text('#ip-info')), `info: ${await text('#ip-info')}`);
+  await click('#ip-go', 600);
+  check(/geoid .+: here, minus \d\d\.\d{3} m/.test(await text('.dialog')), `question: ${await text('.dialog')}`);
+  await click('.dialog [data-cancel]', 600);
+  check((await survey()).points.length === after.points.length, 'cancelled, but the points are in');
+  await click('#ip-go', 600);
+  await click('[data-choice="geoid"]', 1200);
+  check(/2 points imported.*elevations from /.test(await toast()), `geoid: ${await toast()}`);
+  const n = await ev(async () => {
+    const load = (u: string) => import(u);
+    const G = await load('/src/geodesy.ts');
+    const ll = G.toWgs84(32633, 291020, 4641005);
+    return G.geoidUndulation(ll.x, ll.y);
+  });
+  const sea = (await survey()).points.slice(-2);
+  check(n > 40 && sea.every((q: any) => Math.abs(q.elevation - (98.7654 - n)) < 0.0006 && q.h_ell === 98.7654), `elevations: ${JSON.stringify(sea)}, N ${n}`);
+  await open('flat.csv', [flat('XP10')]);
+  await click('#ip-go', 600);
+  await click('[data-choice="file"]', 1200);
+  const kept = (await survey()).points.at(-1);
+  check(kept.name === 'XP10' && kept.elevation === null && kept.h_ell === 98.7654, `kept as in the file: ${JSON.stringify(kept)}`);
+  const all = await survey();
+
   // In uscita: stessi punti, stessa qualità, nel sistema del progetto.
   await click('#btn-projects', 800);
   await ev(() => document.querySelector<HTMLElement>('[data-gis="points"]')!.click());
@@ -1050,9 +1080,9 @@ await step('exchange CSV: points measured with another program keep their qualit
     const { projectCrs } = await load('/src/geodesy.ts');
     const file = (await load('/src/export.ts')).projectPointsCsv(S.current.local, projectCrs(S.current.local));
     const r = (await load('/src/pointsio.ts')).parsePoints(await file.text());
-    return { name: file.name, epsg: r.epsg, n: r.points.length, last: r.points.slice(-3) };
+    return { name: file.name, epsg: r.epsg, n: r.points.length, last: r.points.slice(-6, -3) };
   });
-  check(out.epsg === after.crs && out.n === after.points.length, `exported ${out.n} points in EPSG:${out.epsg}`);
+  check(out.epsg === after.crs && out.n === all.points.length, `exported ${out.n} points in EPSG:${out.epsg}`);
   check(out.last[0].quality.cov_en === 0.000012 && out.last[0].quality.time_utc === a.time_utc && out.last[0].code === 'MU7' && Math.abs(out.last[0].e - a.easting) < 0.0011, `exported: ${JSON.stringify(out.last[0])}`);
   await closeAll();
 });

@@ -1,9 +1,9 @@
 import { fromVertices, nextFeatureId, type Attr, type Layer } from '../rgis';
 import { addField, addLayer as addProjectLayer, AUTO_AUTHOR_FIELD, AUTO_DATE_FIELD, DESIGN_LAYER, DESIGN_LINES_LAYER, TOPO, TOPO_LAYERS } from '../newproject';
-import { crsSystem, fromWgs84, projectCrs, SYSTEMS, toWgs84 } from '../geodesy';
+import { crsSystem, fromWgs84, geoidNameAt, geoidUndulation, projectCrs, SYSTEMS, toWgs84 } from '../geodesy';
 import { CATASTO_READY, cassiniToWgs84, nearestCatastoOrigin, parsePregeoDat } from '../catasto';
 import { QUALITY_FIELDS } from '../pointquality';
-import { COLUMN_ORDERS, parsePoints, swappedShare, type ColumnOrder, type ParsedPoints } from '../pointsio';
+import { COLUMN_ORDERS, onlyEllipsoidal, parsePoints, seaLevelHeights, swappedShare, type ColumnOrder, type ParsedPoints, type PointRecord } from '../pointsio';
 import { parseCode } from '../topo';
 import { decodeDxf, parseDxf, type LineRecord, type ParsedDxf } from '../dxfin';
 import { parseGeoJson, parseGsi, parseLandXml, parseProjectCsv, parseShapefileSet, unpackZip, type ParsedSurveyFile } from '../formats';
@@ -12,6 +12,7 @@ import { $, esc, icon } from './dom';
 import { persist } from './form';
 import { renderProject } from './layers';
 import { layerByName } from './links';
+import { siteLocalization } from './localization';
 import { map } from './map';
 import { choose, closeSheet, openSheet, toast } from './sheet';
 import { activeMap, current } from './state';
@@ -24,6 +25,18 @@ import { attrOf, mm, setAttr, updateLinework } from './survey';
 // qualità sono stati misurati, «Survey points» (rilievo fatto con un altro programma).
 
 type Target = 'design' | 'control' | 'survey';
+
+/// Le quote sul mare di punti che hanno solo l'ellissoidica, col geoide che l'app usa in quel posto.
+function withGeoid(points: PointRecord[], code: number) {
+  const names = new Set<string>();
+  const r = seaLevelHeights(points, (p) => {
+    const ll = toWgs84(code, p.e, p.n);
+    const n = geoidUndulation(ll.x, ll.y);
+    if (n != null) names.add(geoidNameAt(ll.x, ll.y) ?? '');
+    return n;
+  });
+  return { ...r, geoid: [...names].join(' + ') };
+}
 
 const ORDER_LABEL: Record<ColumnOrder, string> = {
   auto: 'Automatic (header, or P E N Z D)',
@@ -95,6 +108,9 @@ export function showImportPoints() {
       ...(p.epsg === 'mixed' ? ['The points are in different systems (column epsg): split the file'] : []),
       ...(typeof p.epsg === 'number' && system == null ? [`The file says EPSG:${p.epsg}, which is not a metric system RETROFIELD knows: choose it below`] : []),
       ...(p.notes ?? []),
+      ...(target.value !== 'control' && onlyEllipsoidal(p.points).length
+        ? [withGeoid(p.points, fileCrs()).computed ? 'RETROFIELD can compute the elevation from the geoid: it asks when you import' : 'No geoid covers these points: load one in Layers, CRS, or surfaces and volumes will not use them correctly']
+        : []),
     ];
     const extraLines = dxf?.lines ?? structured?.lines ?? [];
     const swapped = crsSystem(fileCrs())?.name.includes('UTM') && swappedShare(p.points) > 0.5;
@@ -233,6 +249,28 @@ async function importInto(target: Target, parsed: ParsedPoints, code: number, so
     overwrite = pick === 'overwrite';
     rename = pick === 'rename';
   }
+  // Solo la quota ellissoidica: quella sul mare si calcola, ma lo decide chi importa.
+  let incoming = parsed.points.filter((p) => overwrite || rename || !byName.has(p.name.toUpperCase()));
+  let geoid = '';
+  const sea = target === 'control' ? null : withGeoid(incoming, code);
+  if (sea?.computed) {
+    const n = sea.computed;
+    const minus = sea.max - sea.min < 0.001 ? `${sea.max.toFixed(3)} m` : `${sea.min.toFixed(3)} to ${sea.max.toFixed(3)} m`;
+    const pick = await choose(
+      `${n === 1 ? '1 point has' : `${n} points have`} only the ellipsoidal height. Compute the elevation above sea level? Ellipsoidal height minus the geoid ${sea.geoid}: here, minus ${minus}.${
+        sea.missing ? ` No geoid covers ${sea.missing} more: ${sea.missing === 1 ? 'it stays' : 'they stay'} as in the file.` : ''
+      }${siteLocalization() ? ' The site localization does not move points from a file, neither in position nor in height.' : ''}`,
+      [
+        { id: 'geoid', label: 'Compute the elevations', primary: true },
+        { id: 'file', label: 'Keep the heights as in the file' },
+      ],
+    );
+    if (pick == null) return null;
+    if (pick === 'geoid') {
+      incoming = sea.points;
+      geoid = sea.geoid;
+    }
+  }
   if (target === 'survey')
     // I progetti di prima e la covarianza non hanno tutti i campi: si aggiungono quelli che servono.
     for (const f of QUALITY_FIELDS)
@@ -243,9 +281,8 @@ async function importInto(target: Target, parsed: ParsedPoints, code: number, so
   let added = 0;
   let updated = 0;
   const project = projectCrs(current!.local);
-  for (const p of parsed.points) {
+  for (const p of incoming) {
     const old = byName.get(p.name.toUpperCase());
-    if (old && !overwrite && !rename) continue;
     if (target === 'survey') {
       let name = p.name;
       for (let k = 2; rename && byName.has(name.toUpperCase()); k++) name = `${p.name}_${k}`;
@@ -321,7 +358,7 @@ async function importInto(target: Target, parsed: ParsedPoints, code: number, so
   toast(
     `${created ? `Layer “${L.name}” created. ` : ''}${added} point${added === 1 ? '' : 's'} imported${updated ? `, ${updated} overwritten` : ''}${skipped}${
       nLines ? `, ${nLines} line${nLines === 1 ? '' : 's'} into “${TOPO.designLines}”` : ''
-    }${target === 'control' ? '' : crsNote}.${
+    }${target === 'control' ? '' : crsNote}${geoid ? `, elevations from ${geoid}` : ''}.${
       target === 'control' ? ' Measure each one: open it → Geometry.' : target === 'survey' ? ' They are survey points now, with their own quality.' : ' Open one to stake it out.'
     }`,
     7000,
