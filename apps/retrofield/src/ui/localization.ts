@@ -74,10 +74,22 @@ export function siteLocalization(): Localization | null {
   return cp ? localize(usablePoints(cp).map((p) => ({ from: p.measured!, to: p.known! }))) : null;
 }
 
+/// Si sta misurando un punto d'appoggio, o si torna su uno già misurato: la sua geometria è
+/// nelle coordinate misurate. Uno importato e non ancora misurato sta invece sulle coordinate
+/// note, e ci si arriva con la posizione localizzata.
+function onMeasuredControl(): boolean {
+  if (mode.kind !== 'draw' && mode.kind !== 'stake') return false;
+  if (findLayer(mode.layerId)?.name !== TOPO.control) return false;
+  if (mode.kind === 'draw') return true;
+  const fid = mode.fid;
+  return !!controlPoints()?.points.find((p) => p.f.id === fid)?.measured;
+}
+
 /// Posizione misurata (GNSS) → sistema dei punti noti. I punti d'appoggio stessi restano
-/// misurati, altrimenti la localizzazione si correggerebbe da sola.
+/// misurati, altrimenti la localizzazione si correggerebbe da sola. Ogni posizione che si
+/// confronta con i punti del progetto (salvarla, picchettare, mostrarla sulla mappa) passa di qui.
 export function localizeMeasured(lon: number, lat: number, h: number | null): [number, number, number | null] {
-  if (mode.kind === 'draw' && findLayer(mode.layerId).name === TOPO.control) return [lon, lat, h];
+  if (onMeasuredControl()) return [lon, lat, h];
   const L = siteLocalization();
   const code = currentCrs();
   if (!L || code == null) return [lon, lat, h];
@@ -85,6 +97,12 @@ export function localizeMeasured(lon: number, lat: number, h: number | null): [n
   const [e, n, hh] = applyLocalization(L, g.x, g.y, h);
   const w = toWgs84(code, e, n);
   return [w.x, w.y, hh == null ? null : Math.round(hh * 1000) / 1000];
+}
+
+/// Dove cade sulla mappa una posizione misurata.
+export function onMap(lngLat: [number, number]): [number, number] {
+  const [lon, lat] = localizeMeasured(lngLat[0], lngLat[1], null);
+  return [lon, lat];
 }
 
 /// Scheda della localizzazione: parametri, scarti per punto, punti da usare o escludere.
@@ -116,7 +134,7 @@ export async function showLocalization() {
         <li><span>Rotation</span><small>${((L.theta * 180) / Math.PI).toFixed(5)}° (${((L.theta * 200) / Math.PI).toFixed(5)} gon)</small></li>
         <li><span>Scale</span><small>${((L.scale - 1) * 1e6).toFixed(1)} ppm</small></li>
         <li><span>Shift at the centre</span><small>E ${(L.e1 - L.e0).toFixed(3)} m · N ${(L.n1 - L.n0).toFixed(3)} m</small></li>
-        <li><span>Elevation</span><small>${L.vertical === 'none' ? 'not corrected (no known elevations)' : `${L.c0 >= 0 ? '+' : ''}${L.c0.toFixed(3)} m${L.vertical === 'plane' ? ` · slope E ${(L.c1 * 1000).toFixed(2)} mm/m, N ${(L.c2 * 1000).toFixed(2)} mm/m` : ''}`}</small></li>
+        <li><span>Elevation</span><small>${L.vertical === 'none' ? 'not corrected (no known elevations)' : `${L.c0 >= 0 ? '+' : ''}${L.c0.toFixed(3)} m${L.vertical === 'plane' || L.vertical === 'line' ? ` · slope E ${(L.c1 * 1000).toFixed(2)} mm/m, N ${(L.c2 * 1000).toFixed(2)} mm/m` : ''}`}</small></li>
         <li><span>RMS</span><small>${L.rmsH || L.rmsV ? `horizontal ${cmf(L.rmsH)}${L.vertical !== 'none' ? ` · vertical ${cmf(L.rmsV)}` : ''}` : 'no check: add more points'}</small></li>
       </ul>`
     : '';
@@ -150,6 +168,7 @@ export async function showLocalization() {
            <h3 class="group">Control points</h3>
            ${rows ? `<ul class="list toggles">${rows}</ul>` : '<p class="muted">No control points yet.</p>'}
            ${L && L.residuals.some((r) => Math.hypot(r.de, r.dn) > 0.05) ? '<p class="warn">A residual is over 5 cm: check that point (wrong coordinates or wrong target), or exclude it.</p>' : ''}
+           ${L?.vertical === 'line' ? '<p class="warn">The points with a known elevation are almost in a line: elevations are corrected along it, not to its sides. Add a point well off the line.</p>' : ''}
            ${L && Math.abs(L.scale - 1) > 1e-3 ? `<p class="warn">The scale is off by ${((L.scale - 1) * 1e6).toFixed(0)} ppm: usually it is within a few hundred. Check the known coordinates (easting and northing swapped? another CRS?) before measuring.</p>` : ''}
            <p class="muted">Points measured before are not moved. Residuals are also saved in the layer.</p>`}`);
   sheet.querySelector<HTMLElement>('[data-close]')!.onclick = closeSheet;

@@ -256,7 +256,8 @@ export interface Localization {
   rmsV: number;
   /// Parametri stimati: «rigid» (rotazione e spostamento) o «similarity» (anche la scala).
   model: 'translation' | 'rigid' | 'similarity';
-  vertical: 'none' | 'shift' | 'plane';
+  /// «line»: i punti sono (quasi) in fila, la pendenza è stimata solo lungo la fila.
+  vertical: 'none' | 'shift' | 'line' | 'plane';
 }
 
 export interface ControlPair {
@@ -304,10 +305,10 @@ export function localize(pairs: ControlPair[]): Localization | null {
   let c0 = 0, c1 = 0, c2 = 0;
   let vertical: Localization['vertical'] = 'none';
   if (hs.length >= 3) {
-    const plane = fitPlane(hs);
-    if (plane) {
-      [c0, c1, c2] = plane;
-      vertical = 'plane';
+    const fit = fitSlope(hs);
+    if (fit) {
+      [c0, c1, c2] = fit.c;
+      vertical = fit.kind;
     }
   }
   if (vertical === 'none' && hs.length) {
@@ -325,28 +326,38 @@ export function localize(pairs: ControlPair[]): Localization | null {
   const paramsH = model === 'similarity' ? 4 : model === 'rigid' ? 3 : 2;
   const dofH = 2 * n - paramsH;
   L.rmsH = dofH > 0 ? Math.sqrt(L.residuals.reduce((s, r) => s + r.de ** 2 + r.dn ** 2, 0) / dofH) : 0;
-  const dofV = hs.length - (vertical === 'plane' ? 3 : vertical === 'shift' ? 1 : 0);
+  const dofV = hs.length - (vertical === 'plane' ? 3 : vertical === 'line' ? 2 : vertical === 'shift' ? 1 : 0);
   L.rmsV = dofV > 0 ? Math.sqrt(L.residuals.reduce((s, r) => s + (r.dh ?? 0) ** 2, 0) / dofV) : 0;
   return L;
 }
 
-/// Piano d = c0 + c1·x + c2·y ai minimi quadrati (null se i punti sono allineati).
-function fitPlane(v: { x: number; y: number; d: number }[]): [number, number, number] | null {
-  let n = 0, sx = 0, sy = 0, sxx = 0, sxy = 0, syy = 0, sd = 0, sxd = 0, syd = 0;
+/// Punti larghi meno di un quinto di quanto sono lunghi: un errore di 1 cm sulle quote note
+/// inclinerebbe il piano di lato fino a sbagliare di decimetri o metri a pochi passi dalla fila.
+const LINE_RATIO = 0.2;
+
+/// Correzione della quota d = c0 + c1·x + c2·y ai minimi quadrati, con x e y dal baricentro
+/// (o quasi). Punti quasi in fila: pendenza solo lungo la fila, zero di lato. Punti tutti nello
+/// stesso posto: null.
+function fitSlope(v: { x: number; y: number; d: number }[]): { c: [number, number, number]; kind: 'line' | 'plane' } | null {
+  const n = v.length;
+  const avg = (f: (p: { x: number; y: number; d: number }) => number) => v.reduce((s, p) => s + f(p), 0) / n;
+  const [mx, my, md] = [avg((p) => p.x), avg((p) => p.y), avg((p) => p.d)];
+  let sxx = 0, sxy = 0, syy = 0, sxd = 0, syd = 0;
   for (const p of v) {
-    n++;
-    sx += p.x; sy += p.y; sxx += p.x * p.x; sxy += p.x * p.y; syy += p.y * p.y;
-    sd += p.d; sxd += p.x * p.d; syd += p.y * p.d;
+    const [x, y, d] = [p.x - mx, p.y - my, p.d - md];
+    sxx += x * x; sxy += x * y; syy += y * y; sxd += x * d; syd += y * d;
   }
-  const m = [[n, sx, sy], [sx, sxx, sxy], [sy, sxy, syy]];
-  const r = [sd, sxd, syd];
-  const det = (q: number[][]) =>
-    q[0][0] * (q[1][1] * q[2][2] - q[1][2] * q[2][1]) - q[0][1] * (q[1][0] * q[2][2] - q[1][2] * q[2][0]) + q[0][2] * (q[1][0] * q[2][1] - q[1][1] * q[2][0]);
-  const d = det(m);
-  // Punti quasi allineati: il piano non è determinato.
-  if (Math.abs(d) < 1e-9 * Math.max(1, sxx * syy)) return null;
-  const col = (k: number) => m.map((row, i) => row.map((x, j) => (j === k ? r[i] : x)));
-  return [det(col(0)) / d, det(col(1)) / d, det(col(2)) / d];
+  // Assi principali della disposizione dei punti: lungo la fila (u) e di traverso (w).
+  const t = Math.atan2(2 * sxy, sxx - syy) / 2;
+  const [ux, uy] = [Math.cos(t), Math.sin(t)];
+  const suu = sxx * ux * ux + 2 * sxy * ux * uy + syy * uy * uy;
+  const sww = Math.max(0, sxx + syy - suu);
+  if (!(suu > 1e-6)) return null;
+  const line = Math.sqrt(sww / suu) < LINE_RATIO;
+  const ku = (sxd * ux + syd * uy) / suu;
+  const kw = line ? 0 : (syd * ux - sxd * uy) / sww;
+  const [c1, c2] = [ku * ux - kw * uy, ku * uy + kw * ux];
+  return { c: [md - c1 * mx - c2 * my, c1, c2], kind: line ? 'line' : 'plane' };
 }
 
 /// Applica la localizzazione a un punto misurato (Est, Nord, quota nel sistema del progetto).

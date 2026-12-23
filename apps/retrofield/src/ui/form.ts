@@ -26,8 +26,8 @@ import { $, esc, icon } from './dom';
 import { startDraw } from './draw';
 import { refreshLayer, renderProject, setSelected, updateHeader } from './layers';
 import { nextCode, polygonArea, relationCodes, spatialLinks, tableGeometry } from './links';
+import { onMap } from './localization';
 import { map } from './map';
-import { gnss, receiverActive } from './receiver';
 import { ask, askConfirm, closeSheet, openSheet, toast, whenSheetCloses } from './sheet';
 import { stakeable, startStake } from './stake';
 import { activeMap, current, findLayer, gps, mode, objectUrls, pendingElevation, pendingQuality, setState } from './state';
@@ -718,6 +718,7 @@ export function elevationFromGps(altitude: number | null, lon: number, lat: numb
 export function jumpToGps() {
   if (!gps || mode.kind !== 'draw') return;
   setState({ waitingForGps: false });
-  setState({ gpsSnap: { lngLat: [...gps.lngLat], altitude: gps.altitude, fix: receiverActive() ? gnss.fix : null } });
-  map.jumpTo({ center: gps.lngLat, zoom: Math.max(map.getZoom(), 18) });
+  const centre = onMap(gps.lngLat);
+  setState({ gpsSnap: { lngLat: [...gps.lngLat], centre, altitude: gps.altitude, accuracy: gps.accuracy, fix: gps.fix } });
+  map.jumpTo({ center: centre, zoom: Math.max(map.getZoom(), 18) });
 }

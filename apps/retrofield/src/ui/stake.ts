@@ -1,5 +1,5 @@
 import * as maplibregl from 'maplibre-gl';
-import { attrToJs, nextFeatureId, type Layer } from '../rgis';
+import { attrToJs, nextFeatureId, type Attr, type Layer } from '../rgis';
 import { addLayer as addProjectLayer, TOPO, TOPO_LAYERS } from '../newproject';
 import * as G from '../gnss';
 import { polylineLength, stakeToLine, stakeToPoint } from '../topo';
@@ -9,8 +9,9 @@ import { coordRole, featureTitle, persist } from './form';
 import { startGps } from './gps';
 import { refreshLayer, renderProject } from './layers';
 import { layerByName } from './links';
+import { localizeMeasured } from './localization';
 import { map } from './map';
-import { fixQuality, gnss, receiverActive, receiverElevation } from './receiver';
+import { gnss, phoneQuality, receiverActive, receiverElevation, receiverInUse, RECEIVER_SILENT, updateMeasureInfo } from './receiver';
 import { closeSheet, toast } from './sheet';
 import { activeMap, findLayer, gps, gpsFresh, mode, setState } from './state';
 import { attrOf, mm, newAttrs, planar, setAttr } from './survey';
@@ -161,17 +162,21 @@ export const stakeable = (g: unknown) => {
   return !!(x?.Point || x?.Line || x?.Polygon);
 };
 
-/// Dove si è ora: ricevitore se c'è, altrimenti GPS del telefono; quota solo dal ricevitore.
-function herePosition(): { lngLat: [number, number]; h: number | null; accuracy: number } | null {
+/// Dove si è ora, nel sistema del progetto: con la localizzazione attiva la posizione è spostata
+/// come quella dei punti salvati, altrimenti si picchetterebbe fuori di quanto vale lo spostamento.
+/// `problem`: perché la posizione del ricevitore non rispetta la regola scelta. Quota solo dal ricevitore.
+function herePosition(): { lngLat: [number, number]; h: number | null; accuracy: number; fix: G.Fix | null; problem: string | null } | null {
   if (!gps || !gpsFresh()) return null;
-  const h = receiverActive() && gnss.fix ? receiverElevation(gnss.fix.h_ell, gnss.fix.h_msl, gps.lngLat[0], gps.lngLat[1]) : null;
-  return { lngLat: gps.lngLat, h, accuracy: gps.accuracy };
+  const f = gps.fix;
+  const [lon, lat, h] = localizeMeasured(...gps.lngLat, f ? receiverElevation(f.h_ell, f.h_msl, ...gps.lngLat) : null);
+  return { lngLat: [lon, lat], h, accuracy: gps.accuracy, fix: f, problem: f ? (G.problems(gnss.rule, f)[0] ?? null) : null };
 }
 
 export function startStake(layerId: number, fid: number) {
   closeSheet();
   lineStationTarget = null;
   wasClose = false;
+  gnss.occupation = null; // una misura cominciata per un altro punto non vale per questo
   setState({ mode: { kind: 'stake', layerId, fid } });
   startGps();
   $('#crosshair').hidden = true;
@@ -187,6 +192,7 @@ export function startStake(layerId: number, fid: number) {
 export function stopTool() {
   lineStationTarget = null;
   wasClose = false;
+  gnss.occupation = null;
   setState({ mode: { kind: 'idle' } });
   $('#crosshair').hidden = true;
   $('#bottombar').hidden = false;
@@ -220,6 +226,7 @@ function renderStakeBar() {
       pointTargets.length > 1 ? ` · ${stakedCount}/${pointTargets.length} staked` : ''
     }${t.h != null ? ` · H ${t.h.toFixed(3)}` : ''}</span></div>
     <div id="stake-live" class="stake-live"></div>
+    <div id="s-measure-info" class="muted"></div>
     ${lineStaBar}
     <div class="draw-buttons">
       <button id="s-exit">${icon('x')}<span>Exit</span></button>
@@ -254,18 +261,14 @@ function renderStakeBar() {
   };
 
   if (t.line) {
-    $('#s-sta-toggle').onclick = () => {
-      lineStationTarget = lineStationTarget == null ? 0 : null;
+    const setStation = (station: number | null) => {
+      lineStationTarget = station;
+      gnss.occupation = null; // bersaglio nuovo: la misura in corso era per quello di prima
       renderStakeBar();
     };
-    $('#s-sta-prev').onclick = () => {
-      lineStationTarget = Math.max(0, (lineStationTarget ?? 0) - lineStationStep);
-      renderStakeBar();
-    };
-    $('#s-sta-next').onclick = () => {
-      lineStationTarget = Math.min(lineLen, (lineStationTarget ?? 0) + lineStationStep);
-      renderStakeBar();
-    };
+    $('#s-sta-toggle').onclick = () => setStation(lineStationTarget == null ? 0 : null);
+    $('#s-sta-prev').onclick = () => setStation(Math.max(0, (lineStationTarget ?? 0) - lineStationStep));
+    $('#s-sta-next').onclick = () => setStation(Math.min(lineLen, (lineStationTarget ?? 0) + lineStationStep));
     $('#s-sta-step').onclick = () => {
       const steps = [1, 2, 5, 10, 20, 50];
       lineStationStep = steps[(steps.indexOf(lineStationStep) + 1) % steps.length];
@@ -307,6 +310,7 @@ function renderStakeBar() {
 
   $('#s-store').onclick = storeStake;
   updateStake();
+  updateMeasureInfo();
 }
 
 /// Frecce / Bullseye e distanze verso il punto (o la linea) da picchettare; si aggiorna a ogni posizione.
@@ -320,14 +324,14 @@ export function updateStake() {
   if (t.pt) feats.push({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: t.pt } });
   if (t.line) feats.push({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: t.line } });
   if (!here) {
-    live.innerHTML = '<p class="muted">Waiting for a position…</p>';
+    live.innerHTML = `<p class="muted">${receiverInUse() ? esc(RECEIVER_SILENT) : 'Waiting for a position…'}</p>`;
     sketch?.setData({ type: 'FeatureCollection', features: feats });
     return;
   }
   const P = planar();
   const me = P.to(...here.lngLat);
   const fmt = (v: number) => (Math.abs(v) < 10 ? `${Math.abs(v).toFixed(3)} m` : `${Math.abs(v).toFixed(2)} m`);
-  const quality = receiverActive() && gnss.fix ? `${gnss.fix.solution.toUpperCase()} ±${G.cm(G.sigmaH(gnss.fix) ?? here.accuracy)}` : `phone GPS ±${G.cm(here.accuracy)}`;
+  const quality = here.fix ? `${here.fix.solution.toUpperCase()} ±${G.cm(here.accuracy)}` : `phone GPS ±${G.cm(here.accuracy)}`;
   let goal: [number, number];
   let rows: string;
   let distance: number;
@@ -366,7 +370,8 @@ export function updateStake() {
   }
 
   const bearing = stakeToPoint(me, null, P.to(...goal), null).bearing - map.getBearing();
-  const close = distance < Math.max(0.03, receiverActive() ? 0.02 : 1);
+  // Sul punto solo se la posizione rispetta la regola: in float a ±60 cm «vicino» non vuol dire nulla.
+  const close = distance < (here.fix ? 0.03 : 1) && !here.problem;
   maybeProximityBeep(distance, close);
   const useBullseye = forceBullseye || distance <= 2.0;
   const visual = useBullseye
@@ -375,33 +380,46 @@ export function updateStake() {
 
   live.innerHTML = `
     <div class="stake-arrow${close ? ' on' : ''}">${visual}</div>
-    <div class="stake-text"><div class="stake-dist">${fmt(distance)}</div>${rows}<div class="muted">${esc(quality)}</div></div>`;
+    <div class="stake-text"><div class="stake-dist">${fmt(distance)}</div>${rows}<div class="muted">${esc(quality)}</div>${
+      here.problem ? `<div class="warn">Not precise enough: ${esc(here.problem)}</div>` : ''
+    }</div>`;
   feats.push({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [here.lngLat, goal] } });
   sketch?.setData({ type: 'FeatureCollection', features: feats });
 }
 
-/// Registra il punto picchettato nel layer «Stakeout» con gli scarti dal teorico.
-async function storeStake() {
+/// «Store»: col ricevitore il picchetto si misura con la regola scelta (epoche buone e media,
+/// come «Measure»); col GPS del telefono si prende la posizione di adesso.
+function storeStake() {
+  if (receiverInUse()) {
+    if (!receiverActive()) return toast(RECEIVER_SILENT, 6000);
+    gnss.occupation = new G.Occupation(gnss.rule);
+    return updateMeasureInfo();
+  }
+  if (!gps || !gpsFresh()) return toast('No position yet');
+  return finishStake(...gps.lngLat, null, phoneQuality(gps.accuracy));
+}
+
+/// Registra il punto picchettato nel layer «Stakeout» con gli scarti dal teorico. La posizione
+/// arriva come misurata: qui passa nel sistema del progetto.
+export async function finishStake(measuredLon: number, measuredLat: number, measuredH: number | null, quality: Record<string, Attr>) {
   const t = stakeTarget();
-  const here = herePosition();
-  if (!t || !here) return toast('No position yet');
+  if (!t) return;
+  const [lon, lat, h] = localizeMeasured(measuredLon, measuredLat, measuredH);
   let layer = layerByName(TOPO.stakeout);
   if (!layer) {
     layer = addProjectLayer(activeMap(), TOPO_LAYERS.find((s) => s.name === TOPO.stakeout)!);
     await renderProject(false);
   }
   const P = planar();
-  const me = P.to(...here.lngLat);
-  const geometry = { Point: { x: here.lngLat[0], y: here.lngLat[1] } };
-  setState({ pendingElevation: here.h });
-  setState({ pendingQuality: receiverActive() && gnss.fix ? fixQuality(gnss.fix) : null });
+  const me = P.to(lon, lat);
+  const geometry = { Point: { x: lon, y: lat } };
+  setState({ pendingElevation: h, pendingQuality: quality });
   const attrs = newAttrs(layer, geometry);
-  setState({ pendingElevation: null });
-  setState({ pendingQuality: null });
+  setState({ pendingElevation: null, pendingQuality: null });
   let dE: number, dN: number, dH: number | null;
   let targetLabel = `${t.layer.name}: ${t.title}`;
   if (t.pt) {
-    const s = stakeToPoint(me, here.h, P.to(...t.pt), t.h);
+    const s = stakeToPoint(me, h, P.to(...t.pt), t.h);
     [dE, dN, dH] = [s.dE, s.dN, s.dH];
   } else {
     const linePlanar = t.line!.map(([x, y]) => P.to(x, y));
@@ -423,6 +441,6 @@ async function storeStake() {
   refreshLayer(layer);
   await persist();
   renderStakeBar();
-  const d = Math.hypot(dE, dN);
-  toast(`Stored: ${d < 1 ? `${(d * 100).toFixed(1)} cm` : `${d.toFixed(2)} m`} from the target`);
+  const [sol, sh] = [attrToJs(quality.gnss_sol), attrToJs(quality.gnss_sh ?? 'Null')];
+  toast(`Stored: ${G.cm(Math.hypot(dE, dN))} from the target · ${sol === 'phone' ? 'phone GPS' : sol}${typeof sh === 'number' ? ` ±${G.cm(sh)}` : ''}`, 5000);
 }

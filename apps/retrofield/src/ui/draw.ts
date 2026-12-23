@@ -3,7 +3,8 @@ import { cogoDistanceIntersection, cogoPolar, type Point3 } from '../cogo';
 import { fromVertices, minVertices } from '../rgis';
 import { TOPO, PROFILES } from '../newproject';
 import { TABLE_LAYERS } from '../vocab';
-import { formatCode, type Ctrl } from '../topo';
+import * as G from '../gnss';
+import { formatCode, metresPerDegree, type Ctrl } from '../topo';
 
 import { showGoToCoordinates, updateDrawCoords } from './coords';
 import { $, esc, icon } from './dom';
@@ -11,11 +12,11 @@ import { elevationFromGps, jumpToGps, openForm, persist } from './form';
 import { startGps } from './gps';
 import { refreshLayer } from './layers';
 import { layerByName } from './links';
-import { localizeMeasured } from './localization';
+import { localizeMeasured, onMap } from './localization';
 import { map } from './map';
 import { getLiveHeadingDeg } from './photostamp';
 import { profile } from './profile';
-import { fixQuality, gnss, receiverActive, receiverElevation, startMeasure, updateCoordAttrs } from './receiver';
+import { fixQuality, gnss, phoneQuality, receiverActive, receiverElevation, receiverInUse, RECEIVER_SILENT, startMeasure, updateCoordAttrs } from './receiver';
 import { closeSheet, openSheet, toast } from './sheet';
 import { updateStake } from './stake';
 import {
@@ -23,11 +24,11 @@ import {
   current,
   editable,
   findLayer,
+  followGps,
   gps,
   gpsFresh,
   gpsSnap,
   mode,
-  pendingElevation,
   setState,
 } from './state';
 import {
@@ -154,6 +155,7 @@ export function startDraw(layerId: number, editFid?: number) {
 
 function stopDraw() {
   setVolumeMeasure(false);
+  gnss.occupation = null;
   setState({ mode: { kind: 'idle' } });
   $('#crosshair').hidden = true;
   $('#bottombar').hidden = false;
@@ -293,26 +295,27 @@ export function renderDrawbar() {
     // Ancora nessuna posizione: si accende il GPS e il mirino ci va appena arriva.
     setState({ waitingForGps: true });
     startGps(true);
-    toast('Finding your location…');
+    if (receiverInUse()) toast(RECEIVER_SILENT, 6000);
+    else toast('Finding your location…');
   };
   $('#d-add').onclick = () => {
     if (mode.kind !== 'draw' || finishing) return;
+    // La mappa segue il GPS: il mirino è la posizione di chi misura, come dopo «To GPS» (anche
+    // se in questo istante la mappa sta ancora scorrendo verso l'ultima posizione).
+    if (followGps && gps && gpsFresh() && metresFromCentre(onMap(gps.lngLat)) < 3) jumpToGps();
     const c = map.getCenter();
-    const isGpsExact =
-      kind === 'Point' && gpsSnap && Math.abs(gpsSnap.lngLat[0] - c.lng) < 1e-7 && Math.abs(gpsSnap.lngLat[1] - c.lat) < 1e-7;
-    const snapped = !isGpsExact ? findSnapVertex(c) : null;
-    mode.vertices.push(snapped ?? [c.lng, c.lat]);
-    // Punto messo esattamente sulla posizione GPS: se ne prende anche la quota.
-    if (isGpsExact && gpsSnap) {
-      if (gpsSnap.fix) {
-        setState({ pendingElevation: receiverElevation(gpsSnap.fix.h_ell, gpsSnap.fix.h_msl, c.lng, c.lat) });
-        setState({ pendingQuality: fixQuality(gpsSnap.fix) });
-      } else setState({ pendingElevation: elevationFromGps(gpsSnap.altitude, c.lng, c.lat) });
-      // Punto misurato: con la localizzazione attiva va nel sistema dei punti noti.
-      const [lon, lat, h] = localizeMeasured(c.lng, c.lat, pendingElevation);
-      mode.vertices[mode.vertices.length - 1] = [lon, lat];
-      setState({ pendingElevation: h });
-    }
+    const snap = gpsSnap && Math.abs(gpsSnap.centre[0] - c.lng) < 1e-7 && Math.abs(gpsSnap.centre[1] - c.lat) < 1e-7 ? gpsSnap : null;
+    if (snap) {
+      // Mirino esattamente sulla posizione GPS: è un punto misurato. Col ricevitore vale la
+      // stessa regola di «Measure», con la localizzazione attiva va nel sistema dei punti noti.
+      const why = snap.fix && G.oneEpochProblem(gnss.rule, snap.fix);
+      if (why) return toast(`Not saved: ${why}. Use Measure, or change the rule in Layers → GNSS receiver`, 7000);
+      const [x, y] = snap.lngLat;
+      const measured = snap.fix ? receiverElevation(snap.fix.h_ell, snap.fix.h_msl, x, y) : elevationFromGps(snap.altitude, x, y);
+      const [lon, lat, h] = localizeMeasured(x, y, measured);
+      mode.vertices.push([lon, lat]);
+      if (kind === 'Point') setState({ pendingElevation: h, pendingQuality: snap.fix ? fixQuality(snap.fix) : phoneQuality(snap.accuracy) });
+    } else mode.vertices.push(findSnapVertex(c) ?? [c.lng, c.lat]);
     if (kind === 'Point') finishDraw();
     else {
       if (mode.editFid != null) mode.selectedVertex = mode.vertices.length - 1;
@@ -329,6 +332,13 @@ export function renderDrawbar() {
     });
     $('#d-done').onclick = finishDraw;
   }
+}
+
+/// Distanza (m) del centro della mappa da una posizione.
+function metresFromCentre([lon, lat]: [number, number]): number {
+  const c = map.getCenter();
+  const m = metresPerDegree(c.lat);
+  return Math.hypot((lon - c.lng) * m.lon, (lat - c.lat) * m.lat);
 }
 
 /// Un punto del rilievo si sta salvando: un secondo tocco su «Here» (o un tasto del volume) in
@@ -404,15 +414,18 @@ function showOffsetCapture() {
   const layerId = mode.layerId;
   const layer = findLayer(layerId);
   const P = planar();
-  const useGps = gpsFresh() && !!gps;
-  const baseLl: [number, number] = useGps ? gps!.lngLat : [map.getCenter().lng, map.getCenter().lat];
-  const basePlanar = P.to(...baseLl);
-  const baseH =
-    useGps && receiverActive() && gnss.fix
-      ? receiverElevation(gnss.fix.h_ell, gnss.fix.h_msl, baseLl[0], baseLl[1])
-      : useGps && gps?.altitude != null
-        ? elevationFromGps(gps.altitude, baseLl[0], baseLl[1])
-        : null;
+  // La stazione: la posizione di adesso (con la sua epoca e la sua qualità) o il mirino.
+  const station = gpsFresh() ? gps : null;
+  const why = station?.fix ? G.problems(gnss.rule, station.fix)[0] : null;
+  if (why) return toast(`The station position does not meet the rule: ${why}`, 6000);
+  // La stazione va subito nel sistema del progetto: i punti noti da cui si trilatera ci sono già.
+  const [baseLon, baseLat, baseH] = station
+    ? localizeMeasured(
+        ...station.lngLat,
+        station.fix ? receiverElevation(station.fix.h_ell, station.fix.h_msl, ...station.lngLat) : elevationFromGps(station.altitude, ...station.lngLat),
+      )
+    : [map.getCenter().lng, map.getCenter().lat, null];
+  const basePlanar = P.to(baseLon, baseLat);
   const origin: Point3 = { e: basePlanar[0], n: basePlanar[1], h: baseH };
 
   // Punti noti del progetto per l'eventuale trilaterazione 2-distanze
@@ -433,7 +446,7 @@ function showOffsetCapture() {
   let tapeSide: 'left' | 'right' = 'left';
 
   const sheet = openSheet(
-    `<div class="sheet-head"><div><div class="eyebrow">${esc(useGps ? 'From live GPS / RTK' : 'From crosshair')}</div><h2>Eccentric / Offset Capture</h2></div>
+    `<div class="sheet-head"><div><div class="eyebrow">${esc(station ? (station.fix ? 'From the receiver' : 'From the phone GPS') : 'From crosshair')}</div><h2>Eccentric / Offset Capture</h2></div>
       <button class="icon-btn" data-close>${icon('x')}</button></div>
     <div class="seg" id="off-tabs">
       <button type="button" data-otab="polar" class="on">Azimuth + Dist</button>
@@ -444,10 +457,15 @@ function showOffsetCapture() {
   sheet.querySelector<HTMLElement>('[data-close]')!.onclick = closeSheet;
 
   const commitOffsetPt = async (target: Point3) => {
-    const ll = P.from(target.e, target.n);
-    const [lon, lat, h] = localizeMeasured(ll[0], ll[1], target.h);
-    setState({ pendingElevation: h });
-    setState({ pendingQuality: useGps && receiverActive() && gnss.fix ? fixQuality(gnss.fix) : null });
+    const [lon, lat] = P.from(target.e, target.n);
+    setState({
+      pendingElevation: target.h == null ? null : Math.round(target.h * 1000) / 1000,
+      // La precisione del ricevitore è quella della stazione, non del punto: su distanza e
+      // azimut presi a mano non si sa nulla, e scriverla farebbe sembrare il punto buono al centimetro.
+      pendingQuality: station
+        ? { ...(station.fix ? fixQuality(station.fix) : {}), gnss_sol: { Text: 'offset' }, gnss_sh: 'Null', gnss_sv: 'Null' }
+        : null,
+    });
     closeSheet();
     const geom = fromVertices('Point', [[lon, lat]]);
     if (isTopoPoints(layer)) {

@@ -148,6 +148,72 @@ fn occupation_restarts_when_the_fix_drops_and_averages_five_epochs() {
     assert!((avg.lat - 42.2417).abs() < 1e-7);
 }
 
+/// Un'epoca buona già montata, da guastare una cosa alla volta.
+fn good_fix() -> retrofield_gnss::Fix {
+    let mut rx = Receiver::new();
+    for line in epoch(0, 4, 0.0, (0.006, 0.006, 0.012)) {
+        rx.feed(&line);
+    }
+    rx.flush().unwrap()
+}
+
+#[test]
+fn old_corrections_and_unknown_geometry_are_refused() {
+    let good = good_fix();
+    assert!(Rule::detail().check(&good).is_empty());
+    let with = |edit: fn(&mut retrofield_gnss::Fix)| {
+        let mut f = good.clone();
+        edit(&mut f);
+        f
+    };
+    let old = with(|f| f.age = Some(600.0));
+    assert!(matches!(
+        Rule::detail().check(&old)[..],
+        [Problem::Age { .. }]
+    ));
+    assert!(matches!(
+        Rule::finds().check(&old)[..],
+        [Problem::Age { .. }]
+    ));
+    assert!(Rule::any().check(&old).is_empty());
+    // Senza PDOP vale l'HDOP; senza nessuno dei due non si può verificare.
+    assert!(Rule::detail().check(&with(|f| f.pdop = None)).is_empty());
+    let wide = with(|f| (f.pdop, f.hdop) = (None, Some(5.0)));
+    assert!(matches!(
+        Rule::detail().check(&wide)[..],
+        [Problem::Pdop { .. }]
+    ));
+    let none = with(|f| (f.pdop, f.hdop) = (None, None));
+    assert_eq!(Rule::detail().check(&none), vec![Problem::NoDop]);
+    // σ verticale mancante: la soglia in quota non si può verificare.
+    assert_eq!(
+        Rule::detail().check(&with(|f| f.sigma_alt = None)),
+        vec![Problem::NoSigma]
+    );
+}
+
+#[test]
+fn scattered_epochs_restart_the_occupation() {
+    let good = good_fix();
+    let mut occ = Occupation::new(Rule::detail());
+    let mut push = |north_m: f64| {
+        let mut f = good.clone();
+        f.lat += north_m / 110_574.0;
+        occ.push(f)
+    };
+    // Un'epoca su cinque fuori di 1 m: prima il punto usciva sbagliato di 20 cm con σ 8 mm.
+    for d in [0.0, 0.0, 1.0, 0.0, 0.0] {
+        assert!(push(d).is_none(), "le epoche sparse non danno un punto");
+    }
+    // Il giro dopo, a palina ferma, il punto esce giusto.
+    let avg = [0.002, -0.002, 0.0, 0.001, -0.001]
+        .into_iter()
+        .find_map(&mut push)
+        .expect("cinque epoche raccolte");
+    assert!((avg.lat - good.lat).abs() * 110_574.0 < 0.001);
+    assert_eq!(avg.age, Some(1.0));
+}
+
 #[test]
 fn average_of_nothing_is_nothing() {
     assert!(average(&[]).is_none());
@@ -157,16 +223,24 @@ fn average_of_nothing_is_nothing() {
 fn parses_gsv_skyplot_and_gsa_used_prns() {
     let mut rx = Receiver::new();
     rx.feed(&with_checksum("GNGSA,A,3,03,12,24,,,,,,,,,,1.5,0.8,1.2,1"));
-    rx.feed(&with_checksum("GPGSV,2,1,05,03,65,120,44,12,40,245,39,19,15,030,22,24,78,310,47"));
+    rx.feed(&with_checksum(
+        "GPGSV,2,1,05,03,65,120,44,12,40,245,39,19,15,030,22,24,78,310,47",
+    ));
     rx.feed(&with_checksum("GPGSV,2,2,05,31,10,180,18"));
     rx.feed(&with_checksum("GAGSV,1,1,02,05,52,075,41,11,28,295,35"));
     let sky = rx.skyplot();
     assert_eq!(sky.len(), 7);
-    let prn3 = sky.iter().find(|s| s.constellation == "GPS" && s.prn == 3).unwrap();
+    let prn3 = sky
+        .iter()
+        .find(|s| s.constellation == "GPS" && s.prn == 3)
+        .unwrap();
     assert!(prn3.used);
     assert_eq!(prn3.elevation, Some(65.0));
     assert_eq!(prn3.snr, Some(44.0));
-    let prn19 = sky.iter().find(|s| s.constellation == "GPS" && s.prn == 19).unwrap();
+    let prn19 = sky
+        .iter()
+        .find(|s| s.constellation == "GPS" && s.prn == 19)
+        .unwrap();
     assert!(!prn19.used);
     assert!(sky.iter().any(|s| s.constellation == "GAL" && s.prn == 5));
 }

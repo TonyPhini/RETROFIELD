@@ -290,13 +290,15 @@ await step('stereonet', async () => {
 });
 
 await step('stake out a design point and store it', async () => {
+  // Il ricevitore simulato è spento: da qui la posizione è quella del telefono.
+  await p.setGeolocation({ latitude: 41.9028, longitude: 12.4964, accuracy: 3 });
   await openTable('Design points');
   await click('#sheet [data-row]', 500);
   await click('#btn-stake', 800);
   check(/Stake out: D\d/.test(await text('#drawbar')), `stake bar: ${await text('#drawbar')}`);
   await click('#s-next', 500);
   await click('#s-store', 800);
-  check(/Stored: [\d.]+ (m|cm) from the target/.test(await toast()), `store: ${await toast()}`);
+  check(/Stored: [\d.]+ (m|cm) from the target · phone GPS/.test(await toast()), `store: ${await toast()}`);
   await click('#s-exit', 300);
 });
 
@@ -880,6 +882,178 @@ await step('error report sent with the sync (opt-in)', async () => {
     return existsSync(dir) ? readdirSync(dir) : [];
   });
   check(again.length === 1, 'a second report without new errors');
+});
+
+// Ricevitore comandato dalla prova: cinque epoche al secondo, con i difetti a richiesta. Il progetto
+// demo ha una localizzazione di 0,35 m a est e 0,20 m a nord.
+type Rx = { on: boolean; solution: string; sh: number; age: number | null; jump: number; lat: number; lon: number };
+const rx = (x: Partial<Rx>, wait = 700) => ev((x: Partial<Rx>) => void Object.assign((window as any).__rx, x), x).then(() => sleep(wait));
+const lastPoint = (layer: string) =>
+  ev(async (layer: string) => {
+    const load = (u: string) => import(u);
+    const S = await load('/src/ui/state.ts');
+    const { fromWgs84 } = await load('/src/geodesy.ts');
+    const l = S.activeMap().layers.find((l: any) => l.name === layer);
+    const f = l.dataset.features.at(-1);
+    const a = Object.fromEntries(l.dataset.fields.map((x: any, i: number) => [x.name, f.attrs[i] === 'Null' ? null : Object.values(f.attrs[i])[0]]));
+    const g = f.geometry.Point ?? f.geometry.Line[0][0];
+    const [here, raw] = [fromWgs84(7792, g.x, g.y), fromWgs84(7792, (window as any).__rx.lon, (window as any).__rx.lat)];
+    // Quanto il punto salvato è spostato rispetto alla posizione cruda del ricevitore.
+    return { n: l.dataset.features.length, id: f.id, layerId: l.id, a, shift: [here.x - raw.x, here.y - raw.y] as [number, number] };
+  }, layer);
+const localized = (s: [number, number]) => Math.abs(Math.hypot(...s) - 0.403) < 0.02 && s[0] < -0.3 && s[1] > 0.15;
+
+await step('receiver: bad positions are refused, by every button', async () => {
+  await ev(async () => {
+    const load = (u: string) => import(u);
+    const G = await load('/src/gnss.ts');
+    const w = window as any;
+    // Fra i punti d'appoggio, a un paio di metri da un punto del rilievo.
+    const near = (await load('/src/ui/state.ts')).activeMap().layers.find((l: any) => l.name === 'Survey points').dataset.features[4].geometry.Point;
+    w.__rx = { on: true, solution: 'float', sh: 0.64, age: 1, jump: 0, lat: near.y + 0.00002, lon: near.x + 0.00002 };
+    let k = 0;
+    w.__rxTimer = setInterval(() => {
+      const r = w.__rx;
+      if (!r.on) return;
+      k++;
+      G.injectFix({
+        time: k / 5, lat: r.lat + (k % 5 === 0 ? r.jump : 0) / 111132, lon: r.lon, h_ell: 300, h_msl: 251.08, solution: r.solution, satellites: 18,
+        hdop: 0.7, pdop: 1.4, sigma_lat: r.sh / Math.SQRT2, sigma_lon: r.sh / Math.SQRT2, sigma_alt: 0.012, age: r.age, station: 'E2E',
+      });
+    }, 200);
+  });
+  await click('#btn-layers');
+  await click('#btn-receiver', 400);
+  await setValue('#gnss-rule', 'detail');
+  check(await ev(() => JSON.parse(localStorage.getItem('retrofield.gnss')!).rule === 'detail'), 'the rule is not remembered');
+  await closeAll();
+  await sleep(600);
+  await click('#btn-add', 800);
+  const n0 = (await lastPoint('Survey points')).n;
+  const count = async () => (await lastPoint('Survey points')).n - n0;
+  const info = () => text('#d-measure-info');
+
+  // «To GPS» + «Here» in float non aggira la regola, e nemmeno in fix quando servono cinque epoche.
+  await click('#d-gps', 300);
+  await click('#d-add', 600);
+  check(/Not saved: solution float/.test(await toast()) && !(await count()), `float: ${await toast()}`);
+  await rx({ solution: 'fix', sh: 0.008 });
+  await click('#d-gps', 300);
+  await click('#d-add', 600);
+  check(/Not saved: this rule averages 5 epochs/.test(await toast()) && !(await count()), `one epoch: ${await toast()}`);
+  // Correzioni vecchie, epoche sparse: «Measure» aspetta e dice perché.
+  await rx({ age: 600 });
+  await click('#d-measure', 2000);
+  check(/corrections 600 s old/.test(await info()) && !(await count()), `old corrections: ${await info()}`);
+  await rx({ age: 1, jump: 1 }, 3000);
+  check(/39\.8 cm apart/.test(await info()) && !(await count()), `scattered epochs: ${await info()}`);
+  // Tornato tutto a posto il punto esce da solo, localizzato e con la sua qualità.
+  await rx({ jump: 0 }, 3000);
+  const good = await lastPoint('Survey points');
+  check(good.n === n0 + 1, `good point not saved: ${await info()}`);
+  check(localized(good.shift), `not localized: ${good.shift}`);
+  check(good.a.gnss_sol === 'fix' && good.a.gnss_ep === 5 && good.a.gnss_age === 1 && good.a.gnss_spr === 0, `quality: ${JSON.stringify(good.a)}`);
+
+  // La mappa segue il GPS: «Here» senza «To GPS» è lo stesso una posizione del ricevitore.
+  await click('#btn-gps', 700);
+  await click('#d-add', 600);
+  check(/Not saved: this rule averages 5 epochs/.test(await toast()) && (await count()) === 1, `follow: ${await toast()}`);
+  await click('#btn-gps', 300);
+
+  // «Offset» 5 m a est: parte dalla stazione localizzata e non dichiara la precisione del ricevitore.
+  await rx({ solution: 'float' }, 400);
+  await click('#d-offset', 400);
+  check(/station position does not meet the rule/.test(await toast()), `offset in float: ${await toast()}`);
+  await rx({ solution: 'fix' }, 400);
+  await click('#d-offset', 400);
+  await setValue('#of-az', '90', 'input');
+  await setValue('#of-d', '5', 'input');
+  await click('#of-save', 900);
+  const off = await lastPoint('Survey points');
+  check((await count()) === 2 && localized([off.shift[0] - 5, off.shift[1]]), `offset: ${off.shift}`);
+  check(off.a.gnss_sol === 'offset' && off.a.gnss_sh == null, `offset quality: ${JSON.stringify(off.a)}`);
+
+  // Il ricevitore tace: il GPS del telefono, acceso, non prende il suo posto.
+  await rx({ on: false }, 6000);
+  await p.setGeolocation({ latitude: 41.9031, longitude: 12.4964, accuracy: 3 });
+  await sleep(800);
+  check(/RECEIVER: no position/.test(await text('#gps-chip')), `chip: ${await text('#gps-chip')}`);
+  await click('#d-gps', 500);
+  check(/No position from the receiver/.test(await toast()), `silent: ${await toast()}`);
+  check((await count()) === 2, 'a point was saved from the phone GPS');
+  await rx({ on: true }, 700);
+  await click('#d-cancel', 300);
+
+  // Un vertice preso con «To GPS» è localizzato come i punti.
+  await ev(async () => {
+    const load = (u: string) => import(u);
+    const [S, D] = [await load('/src/ui/state.ts'), await load('/src/ui/draw.ts')];
+    D.startDraw(S.activeMap().layers.find((l: any) => l.name === 'Linework').id);
+  });
+  await click('#d-gps', 400);
+  await click('#d-add', 300);
+  check(/Not saved/.test(await toast()), `vertex: ${await toast()}`);
+  await click('#d-measure', 1800);
+  const v = await ev(async () => {
+    const S = await ((u: string) => import(u))('/src/ui/state.ts');
+    const c = document.querySelector('#d-measure-info')?.textContent;
+    return { c, v: S.mode.vertices, snap: S.gpsSnap };
+  });
+  check(v.v.length === 1 && Math.hypot(v.v[0][0] - v.snap.centre[0], v.v[0][1] - v.snap.centre[1]) < 1e-8, `vertex and crosshair differ: ${JSON.stringify(v)}`);
+  await click('#d-cancel', 300);
+});
+
+await step('stake out with the localization on: the point just measured is 0 cm away', async () => {
+  await click('#btn-add', 800);
+  await click('#d-measure', 1800);
+  await click('#d-cancel', 300);
+  const good = await lastPoint('Survey points');
+  await ev(async (l: number, f: number) => (await ((u: string) => import(u))('/src/ui/stake.ts')).startStake(l, f), good.layerId, good.id);
+  await sleep(700);
+  const live = () => text('#stake-live');
+  const dist = () => text('.stake-dist');
+  check(/^0\.00\d m/.test(await dist()), `distance: ${await live()}`);
+  check(await ev(() => !!document.querySelector('.stake-arrow.on')), 'on the point, but not marked as such');
+  // In float sullo stesso posto non si è «sul punto», e «Store» aspetta.
+  await rx({ solution: 'float', sh: 0.64 });
+  check(/Not precise enough: solution float/.test(await live()) && !(await ev(() => !!document.querySelector('.stake-arrow.on'))), `float: ${await live()}`);
+  await click('#s-store', 1500);
+  check(/Waiting: solution float/.test(await text('#s-measure-info')), `store in float: ${await text('#s-measure-info')}`);
+  await rx({ solution: 'fix', sh: 0.008 }, 2500);
+  check(/Stored: 0\.\d cm from the target · fix ±0\.8 cm/.test(await toast()), `store: ${await toast()}`);
+  const s = await lastPoint('Stakeout');
+  check(localized(s.shift) && s.a.distance < 0.002 && s.a.gnss_sol === 'fix' && s.a.gnss_ep === 5, `stakeout record: ${JSON.stringify(s)}`);
+  // Un punto d'appoggio già misurato resta nelle coordinate misurate: tornandoci sopra, zero.
+  await ev(async () => {
+    const load = (u: string) => import(u);
+    const S = await load('/src/ui/state.ts');
+    const l = S.activeMap().layers.find((l: any) => l.name === 'Control points');
+    const f = l.dataset.features[0];
+    Object.assign((window as any).__rx, { lon: f.geometry.Point.x, lat: f.geometry.Point.y });
+    (await load('/src/ui/stake.ts')).startStake(l.id, f.id);
+  });
+  await sleep(900);
+  check(/^0\.00\d m/.test(await dist()), `control point: ${await live()}`);
+  await click('#s-exit', 300);
+});
+
+await step('disconnecting the receiver gives the measure back to the phone GPS', async () => {
+  await ev(() => clearInterval((window as any).__rxTimer));
+  await click('#btn-layers');
+  await click('#btn-receiver', 400);
+  // Nel browser non c'è collegamento vero da chiudere: lo fa il ricevitore simulato, acceso e spento.
+  await click('#gnss-sim', 600);
+  await click('#gnss-sim', 600);
+  await closeAll();
+  await p.setGeolocation({ latitude: 41.9029, longitude: 12.4965, accuracy: 4 });
+  await sleep(1200);
+  check(/^GPS ±4\.0 m/.test(await text('#gps-chip')), `chip: ${await text('#gps-chip')}`);
+  await click('#btn-add', 800);
+  await click('#d-gps', 500);
+  await click('#d-add', 900);
+  const d = await lastPoint('Survey points');
+  check(d.a.gnss_sol === 'phone' && d.a.gnss_sh === 4 && d.a.gnss_ep == null, `phone point: ${JSON.stringify(d.a)}`);
+  await click('#d-cancel', 300);
 });
 
 await browser.close();

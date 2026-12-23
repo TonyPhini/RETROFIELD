@@ -62,6 +62,8 @@ const GNSS: FieldSpec[] = [
   { name: 'gnss_sat', type: 'Integer', alias: 'Satellites' },
   { name: 'gnss_pdop', type: 'Double', alias: 'PDOP' },
   { name: 'gnss_ep', type: 'Integer', alias: 'Epochs' },
+  { name: 'gnss_spr', type: 'Double', alias: 'Spread of the epochs (m)' },
+  { name: 'gnss_age', type: 'Double', alias: 'Age of the corrections (s)' },
   { name: 'gnss_ant', type: 'Text', alias: 'Antenna height' },
   { name: 'gnss_corr', type: 'Text', alias: 'Corrections source' },
 ];

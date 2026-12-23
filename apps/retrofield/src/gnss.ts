@@ -1,137 +1,15 @@
 // Ricevitore GNSS esterno lato interfaccia: collegamento al ponte BLE o a un ricevitore in
 // rete TCP (comandi nativi in src-tauri/src/gnss.rs), client NTRIP (src-tauri/src/ntrip.rs),
-// altezza dell'antenna, regole di accettazione e media delle epoche come in
-// crates/retrofield-gnss (stesse soglie), ricevitore simulato per provare nel browser.
+// altezza dell'antenna, ricevitore simulato per provare nel browser. Le regole di accettazione
+// e la media delle epoche stanno in gnss_rules.ts.
 
 import { invoke } from './invoke';
 import { listen } from '@tauri-apps/api/event';
+import type { Fix } from './gnss_rules';
 import { nmeaWithChecksum, renderSkyplotSvg, renderSnrBarsSvg, type SkySat } from './skyplot';
 
+export * from './gnss_rules';
 export { nmeaWithChecksum, renderSkyplotSvg, renderSnrBarsSvg, type SkySat };
-
-/// Una posizione del ricevitore, come la manda retrofield_gnss::Fix.
-export interface Fix {
-  time: number;
-  lat: number;
-  lon: number;
-  h_ell: number | null;
-  h_msl: number | null;
-  solution: Solution;
-  satellites: number;
-  hdop: number | null;
-  pdop: number | null;
-  sigma_lat: number | null;
-  sigma_lon: number | null;
-  sigma_alt: number | null;
-  age: number | null;
-  station: string | null;
-}
-
-export type Solution = 'invalid' | 'other' | 'single' | 'dgps' | 'float' | 'fix';
-const RANK: Record<Solution, number> = { invalid: 0, other: 1, single: 2, dgps: 3, float: 4, fix: 5 };
-
-export const sigmaH = (f: Fix) => (f.sigma_lat != null && f.sigma_lon != null ? Math.hypot(f.sigma_lat, f.sigma_lon) : null);
-
-export interface Rule {
-  id: 'detail' | 'finds' | 'any';
-  label: string;
-  min: Solution;
-  maxSigmaH: number | null;
-  maxSigmaV: number | null;
-  maxPdop: number | null;
-  epochs: number;
-}
-
-/// Le regole di retrofield_gnss::Rule (docs/GEODESIA_SENSORI.md §3).
-export const RULES: Rule[] = [
-  { id: 'detail', label: 'Detail survey: fix, σH ≤ 2 cm, σV ≤ 3 cm, 5 epochs', min: 'fix', maxSigmaH: 0.02, maxSigmaV: 0.03, maxPdop: 4, epochs: 5 },
-  { id: 'finds', label: 'Finds: fix or float, σH ≤ 10 cm, 1 epoch', min: 'float', maxSigmaH: 0.1, maxSigmaV: null, maxPdop: 6, epochs: 1 },
-  { id: 'any', label: 'Any valid position, 1 epoch', min: 'single', maxSigmaH: null, maxSigmaV: null, maxPdop: null, epochs: 1 },
-];
-
-/// Perché un'epoca non va bene (vuoto se va bene).
-export function problems(rule: Rule, f: Fix): string[] {
-  const out: string[] = [];
-  if (RANK[f.solution] < RANK[rule.min]) out.push(`solution ${f.solution} (needs ${rule.min})`);
-  const sh = sigmaH(f);
-  if (rule.maxSigmaH != null) {
-    if (sh == null) out.push('no precision from the receiver (turn on GST)');
-    else if (sh > rule.maxSigmaH) out.push(`σH ${cm(sh)} (max ${cm(rule.maxSigmaH)})`);
-  }
-  if (rule.maxSigmaV != null && f.sigma_alt != null && f.sigma_alt > rule.maxSigmaV) out.push(`σV ${cm(f.sigma_alt)} (max ${cm(rule.maxSigmaV)})`);
-  if (rule.maxPdop != null && f.pdop != null && f.pdop > rule.maxPdop) out.push(`PDOP ${f.pdop.toFixed(1)} (max ${rule.maxPdop})`);
-  return out;
-}
-
-export function cm(m: number) {
-  return m < 1 ? `${(m * 100).toFixed(1)} cm` : `${m.toFixed(2)} m`;
-}
-
-export interface Average {
-  epochs: number;
-  lat: number;
-  lon: number;
-  hEll: number | null;
-  hMsl: number | null;
-  solution: Solution;
-  sigmaH: number | null;
-  sigmaV: number | null;
-  spreadH: number;
-  pdop: number | null;
-  satellites: number;
-}
-
-const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
-const allOf = (fixes: Fix[], get: (f: Fix) => number | null) => {
-  const v = fixes.map(get);
-  return v.every((x): x is number => x != null) ? v : null;
-};
-
-export function average(fixes: Fix[]): Average | null {
-  if (!fixes.length) return null;
-  const lat = mean(fixes.map((f) => f.lat));
-  const lon = mean(fixes.map((f) => f.lon));
-  const mLat = 110574;
-  const mLon = mLat * Math.cos((lat * Math.PI) / 180);
-  const spreadH = Math.sqrt(mean(fixes.map((f) => ((f.lat - lat) * mLat) ** 2 + ((f.lon - lon) * mLon) ** 2)));
-  const he = allOf(fixes, (f) => f.h_ell);
-  const hm = allOf(fixes, (f) => f.h_msl);
-  const sh = allOf(fixes, sigmaH);
-  const sv = allOf(fixes, (f) => f.sigma_alt);
-  const pd = allOf(fixes, (f) => f.pdop);
-  return {
-    epochs: fixes.length,
-    lat,
-    lon,
-    hEll: he && mean(he),
-    hMsl: hm && mean(hm),
-    solution: fixes.reduce((w, f) => (RANK[f.solution] < RANK[w] ? f.solution : w), 'fix' as Solution),
-    sigmaH: sh && mean(sh),
-    sigmaV: sv && mean(sv),
-    spreadH,
-    pdop: pd && mean(pd),
-    satellites: Math.min(...fixes.map((f) => f.satellites)),
-  };
-}
-
-/// Un punto misurato: epoche buone consecutive; un'epoca scartata fa ripartire il conteggio.
-export class Occupation {
-  good: Fix[] = [];
-  lastProblems: string[] = [];
-  constructor(readonly rule: Rule) {}
-
-  push(f: Fix): Average | null {
-    const p = problems(this.rule, f);
-    if (p.length) {
-      this.good = [];
-      this.lastProblems = p;
-      return null;
-    }
-    this.lastProblems = [];
-    this.good.push(f);
-    return this.good.length >= this.rule.epochs ? average(this.good) : null;
-  }
-}
 
 // --- collegamento ------------------------------------------------------------
 
@@ -361,4 +239,10 @@ export function startSimulation(center: () => [number, number]) {
 export function stopSimulation() {
   if (simTimer) clearInterval(simTimer);
   simTimer = null;
+}
+
+/// Una posizione scelta a mano al posto di quella del ricevitore: la usa il giro di prova nel
+/// browser (scripts/e2e.ts) per i casi cattivi (float, correzioni vecchie, epoche sparse).
+export function injectFix(f: Fix) {
+  listeners?.fix(f);
 }

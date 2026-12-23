@@ -46,6 +46,7 @@ jobs:
         working-directory: apps/retrofield
         run: |
           node scripts/check-topo.ts
+          node scripts/check-gnss-rules.ts
           node scripts/check-geodesy.ts
           node scripts/check-geology.ts
           node scripts/check-pointsio.ts

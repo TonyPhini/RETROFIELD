@@ -205,12 +205,19 @@ pub struct Rule {
     pub max_sigma_h: Option<f64>,
     pub max_sigma_v: Option<f64>,
     pub max_pdop: Option<f64>,
+    /// Età massima delle correzioni, secondi.
+    pub max_age: Option<f64>,
+    /// Dispersione massima delle epoche intorno alla media, m: un'epoca saltata o la palina che
+    /// si muove non si vedono dalla σ dichiarata dal ricevitore.
+    pub max_spread_h: Option<f64>,
+    pub max_spread_v: Option<f64>,
     /// Epoche da mediare per un punto.
     pub epochs: usize,
 }
 
 impl Rule {
-    /// Rilievo di dettaglio: solo fix, σH ≤ 2 cm, σV ≤ 3 cm, media di 5 epoche.
+    /// Rilievo di dettaglio: solo fix, σH ≤ 2 cm, σV ≤ 3 cm, correzioni di 10 s al massimo,
+    /// media di 5 epoche raccolte entro 2 cm (3 in quota).
     pub fn detail() -> Rule {
         Rule {
             name: "detail".into(),
@@ -218,6 +225,9 @@ impl Rule {
             max_sigma_h: Some(0.02),
             max_sigma_v: Some(0.03),
             max_pdop: Some(4.0),
+            max_age: Some(10.0),
+            max_spread_h: Some(0.02),
+            max_spread_v: Some(0.03),
             epochs: 5,
         }
     }
@@ -230,6 +240,9 @@ impl Rule {
             max_sigma_h: Some(0.10),
             max_sigma_v: None,
             max_pdop: Some(6.0),
+            max_age: Some(30.0),
+            max_spread_h: None,
+            max_spread_v: None,
             epochs: 1,
         }
     }
@@ -242,6 +255,9 @@ impl Rule {
             max_sigma_h: None,
             max_sigma_v: None,
             max_pdop: None,
+            max_age: None,
+            max_spread_h: None,
+            max_spread_v: None,
             epochs: 1,
         }
     }
@@ -256,6 +272,12 @@ impl Rule {
                 need: self.min_solution,
             });
         }
+        // Correzioni vecchie: il ricevitore può restare in fix con una σ ottimista mentre deriva.
+        if let (Some(max), Some(age)) = (self.max_age, fix.age) {
+            if age > max {
+                out.push(Problem::Age { got: age, max });
+            }
+        }
         if let Some(max) = self.max_sigma_h {
             match fix.sigma_h() {
                 Some(s) if s <= max => {}
@@ -267,13 +289,32 @@ impl Rule {
             match fix.sigma_v() {
                 Some(s) if s <= max => {}
                 Some(s) => out.push(Problem::SigmaV { got: s, max }),
-                None if self.max_sigma_h.is_none() => out.push(Problem::NoSigma),
+                None if !out.contains(&Problem::NoSigma) => out.push(Problem::NoSigma),
                 None => {}
             }
         }
-        if let (Some(max), Some(p)) = (self.max_pdop, fix.pdop) {
-            if p > max {
-                out.push(Problem::Pdop { got: p, max });
+        if let Some(max) = self.max_pdop {
+            // Senza GSA niente PDOP: vale almeno l'HDOP della GGA, che è sempre più piccolo.
+            match fix.pdop.or(fix.hdop) {
+                Some(p) if p <= max => {}
+                Some(p) => out.push(Problem::Pdop { got: p, max }),
+                None => out.push(Problem::NoDop),
+            }
+        }
+        out
+    }
+
+    /// Perché una media non va bene: le epoche sono più sparse di quanto la regola ammette.
+    pub fn check_average(&self, avg: &Average) -> Vec<Problem> {
+        let mut out = Vec::new();
+        for (got, max) in [
+            (Some(avg.spread_h), self.max_spread_h),
+            (avg.spread_v, self.max_spread_v),
+        ] {
+            if let (Some(got), Some(max)) = (got, max) {
+                if got > max {
+                    out.push(Problem::Spread { got, max });
+                }
             }
         }
         out
@@ -286,7 +327,10 @@ pub enum Problem {
     SigmaH { got: f64, max: f64 },
     SigmaV { got: f64, max: f64 },
     Pdop { got: f64, max: f64 },
+    Age { got: f64, max: f64 },
+    Spread { got: f64, max: f64 },
     NoSigma,
+    NoDop,
 }
 
 impl std::fmt::Display for Problem {
@@ -301,6 +345,14 @@ impl std::fmt::Display for Problem {
             Problem::SigmaH { got, max } => write!(f, "σH {:.3} m (max {max} m)", got),
             Problem::SigmaV { got, max } => write!(f, "σV {:.3} m (max {max} m)", got),
             Problem::Pdop { got, max } => write!(f, "PDOP {got:.1} (max {max})"),
+            Problem::Age { got, max } => write!(f, "corrections {got:.0} s old (max {max} s)"),
+            Problem::Spread { got, max } => {
+                write!(
+                    f,
+                    "epochs {got:.3} m apart (max {max} m): hold the pole still"
+                )
+            }
+            Problem::NoDop => write!(f, "the receiver sends no PDOP: turn on the GSA message"),
             Problem::NoSigma => write!(
                 f,
                 "the receiver sends no precision (GST): turn on the GST message"
@@ -325,6 +377,8 @@ pub struct Average {
     /// σ media dichiarata dal ricevitore, m.
     pub sigma_h: Option<f64>,
     pub sigma_v: Option<f64>,
+    /// La peggiore età delle correzioni tra le epoche usate, s.
+    pub age: Option<f64>,
     pub pdop: Option<f64>,
     pub satellites: u32,
 }
@@ -354,7 +408,8 @@ pub fn average(fixes: &[Fix]) -> Option<Average> {
     let all =
         |get: fn(&Fix) -> Option<f64>| -> Option<Vec<f64>> { fixes.iter().map(get).collect() };
     let h_ell = all(|f| f.h_ell);
-    let spread_v = h_ell.as_ref().map(|h| {
+    let h_msl = all(|f| f.h_msl);
+    let spread_v = h_ell.as_ref().or(h_msl.as_ref()).map(|h| {
         let m = h.iter().sum::<f64>() / n as f64;
         (h.iter().map(|x| (x - m).powi(2)).sum::<f64>() / n as f64).sqrt()
     });
@@ -363,20 +418,22 @@ pub fn average(fixes: &[Fix]) -> Option<Average> {
         lat,
         lon,
         h_ell: h_ell.and_then(|h| mean(h.into_iter())),
-        h_msl: all(|f| f.h_msl).and_then(|h| mean(h.into_iter())),
+        h_msl: h_msl.and_then(|h| mean(h.into_iter())),
         solution: fixes.iter().map(|f| f.solution).min()?,
         spread_h,
         spread_v,
         sigma_h: all(Fix::sigma_h).and_then(|s| mean(s.into_iter())),
         sigma_v: all(Fix::sigma_v).and_then(|s| mean(s.into_iter())),
+        age: fixes.iter().filter_map(|f| f.age).reduce(f64::max),
         pdop: all(|f| f.pdop).and_then(|s| mean(s.into_iter())),
         satellites: fixes.iter().map(|f| f.satellites).min()?,
     })
 }
 
 /// Un punto misurato secondo una regola: si danno le epoche una alla volta; quando ce ne sono
-/// abbastanza di buone, consecutive, il punto è pronto. Un'epoca che non rispetta la regola
-/// fa ripartire il conteggio (in campo: la palina si è mossa o il fix è caduto).
+/// abbastanza di buone, consecutive, il punto è pronto. Un'epoca che non rispetta la regola, o
+/// epoche troppo sparse fra loro, fanno ripartire il conteggio (in campo: la palina si è mossa
+/// o il fix è caduto).
 #[derive(Debug, Clone)]
 pub struct Occupation {
     pub rule: Rule,
@@ -397,16 +454,22 @@ impl Occupation {
     /// Restituisce la media quando le epoche bastano.
     pub fn push(&mut self, fix: Fix) -> Option<Average> {
         let problems = self.rule.check(&fix);
-        if problems.is_empty() {
-            self.good.push(fix);
-            self.last_problems.clear();
-        } else {
+        if !problems.is_empty() {
             self.good.clear();
             self.last_problems = problems;
+            return None;
         }
-        (self.good.len() >= self.rule.epochs.max(1))
-            .then(|| average(&self.good))
-            .flatten()
+        self.good.push(fix);
+        if self.good.len() < self.rule.epochs.max(1) {
+            return None;
+        }
+        let avg = average(&self.good)?;
+        self.last_problems = self.rule.check_average(&avg);
+        if self.last_problems.is_empty() {
+            return Some(avg);
+        }
+        self.good.clear();
+        None
     }
 
     pub fn collected(&self) -> usize {

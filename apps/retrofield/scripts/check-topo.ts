@@ -169,5 +169,28 @@ console.log('topo: codici, linee, picchettamento, rototraslazione OK');
     assert.ok(out.slice(0, 2).every(Number.isFinite), `finite result ${out}`);
     near(Ld.scale, 1, 1e-12, 'degenerate scale');
   }
+
+  // Punti d'appoggio quasi in fila su 100 m, quote note sbagliate di ±1 cm: a 23 m di lato la
+  // quota resta entro pochi centimetri (col piano intero, fino a metri).
+  for (const width of [0, 0.1, 1, 5]) {
+    let worst = 0;
+    for (const signs of [[1, -1, 1, -1], [1, 1, -1, -1], [-1, 1, 1, -1], [1, -1, -1, -1]]) {
+      const row = [0, 33, 67, 100].map((x, i) => {
+        const y = (i % 2 ? 1 : -1) * width;
+        return { from: [x, y, 10] as [number, number, number], to: [x, y, 10.3 + 0.01 * signs[i]] as [number, number, number] };
+      });
+      const Lr = localize(row)!;
+      assert.equal(Lr.vertical, 'line', `width ${width}`);
+      worst = Math.max(worst, Math.abs(applyLocalization(Lr, 50, 23, 10)[2]! - 10.3));
+    }
+    assert.ok(worst < 0.03, `width ±${width} m: ${worst} m at 23 m`);
+  }
+  // La pendenza lungo la fila resta corretta, anche con la fila di traverso agli assi.
+  const slope = [0, 50, 100].map((k) => ({ from: [k * 0.6, k * 0.8, 10] as [number, number, number], to: [k * 0.6, k * 0.8, 10 + 0.001 * k] as [number, number, number] }));
+  const Ls = localize(slope)!;
+  near(applyLocalization(Ls, 120, 160, 10)[2]!, 10.2, 1e-9, 'slope along the row');
+  near(Ls.rmsV, 0, 1e-9, 'rmsV on a row');
+  // Tutti nello stesso posto: solo spostamento.
+  assert.equal(localize([0, 1, 2].map((i) => ({ from: [5, 5, 10], to: [5, 5, 10 + i * 0.01] })))!.vertical, 'shift');
   console.log('localization ok');
 }

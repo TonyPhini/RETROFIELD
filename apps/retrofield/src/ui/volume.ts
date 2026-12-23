@@ -4,7 +4,7 @@ import { inApp } from '../api';
 import { logEvent } from '../bugreport';
 
 import { jumpToGps } from './form';
-import { gnss, receiverActive, startMeasure } from './receiver';
+import { gnss, receiverActive, receiverInUse, RECEIVER_SILENT, startMeasure } from './receiver';
 import { toast } from './sheet';
 import { gpsFresh, mode } from './state';
 
@@ -47,6 +47,7 @@ export function onVolumeKey() {
     if (!gnss.occupation) startMeasure();
     return;
   }
+  if (receiverInUse()) return toast(RECEIVER_SILENT, 6000);
   if (!gpsFresh()) return toast('No GPS position yet');
   jumpToGps();
   document.getElementById('d-add')?.click();

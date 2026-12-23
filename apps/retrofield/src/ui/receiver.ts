@@ -11,13 +11,14 @@ import { currentCrs } from './coords';
 import { $, esc, icon } from './dom';
 import { finishDraw, renderDrawbar, updateSketch } from './draw';
 import { autoCoords, coordRole, jumpToGps } from './form';
-import { updateGpsLayer } from './gps';
+import { phonePosition, startGps, updateGpsLayer } from './gps';
 import { polygonArea, spatialLinks } from './links';
-import { localizeMeasured } from './localization';
+import { localizeMeasured, onMap } from './localization';
 import { map } from './map';
 import { updateSurveyStatus } from './profile';
 import { ask, closeSheet, openSheet, toast } from './sheet';
-import { findLayer, followGps, gps, mode, pendingElevation, pendingQuality, setState, waitingForGps } from './state';
+import { finishStake } from './stake';
+import { findLayer, followGps, gps, mode, pendingElevation, pendingQuality, RECEIVER_FRESH_MS, setState, waitingForGps } from './state';
 import { haptic } from './touch';
 import { recordTrackSample } from './tracks';
 
@@ -26,6 +27,8 @@ import { recordTrackSample } from './tracks';
 export const gnss: {
   fix: G.Fix | null;
   fixAt: number;
+  /// Il ricevitore ha dato posizioni in questa sessione e nessuno lo ha scollegato a mano.
+  inUse: boolean;
   bridge: string;
   receiverOnline: boolean;
   rule: G.Rule;
@@ -45,6 +48,7 @@ export const gnss: {
 } = {
   fix: null,
   fixAt: 0,
+  inUse: false,
   bridge: '',
   receiverOnline: false,
   rule: G.RULES[1],
@@ -85,6 +89,8 @@ try {
   if (saved?.net) gnss.net = { ...gnss.net, ...saved.net };
   if (saved?.antenna) gnss.antenna = { ...gnss.antenna, ...saved.antenna };
   if (saved?.caster) gnss.caster = { ...gnss.caster, ...saved.caster };
+  // La regola scelta resta anche dopo un riavvio: altrimenti da «Detail» si tornava in silenzio a «Finds».
+  gnss.rule = G.RULES.find((r) => r.id === saved?.rule) ?? gnss.rule;
 } catch {
   /* niente impostazioni salvate */
 }
@@ -102,7 +108,7 @@ function saveGnssSettings() {
       void setSecret(SECRET.ntripPassword, full.password).then((saved) => {
         if (saved || !full.password) return;
         try {
-          localStorage.setItem(GNSS_KEY, JSON.stringify({ net: gnss.net, antenna: gnss.antenna, caster: full }));
+          localStorage.setItem(GNSS_KEY, JSON.stringify({ net: gnss.net, antenna: gnss.antenna, rule: gnss.rule.id, caster: full }));
         } catch {
           /* memoria del browser non disponibile */
         }
@@ -110,7 +116,7 @@ function saveGnssSettings() {
       });
       caster = { ...caster, password: '' };
     }
-    localStorage.setItem(GNSS_KEY, JSON.stringify({ net: gnss.net, antenna: gnss.antenna, caster }));
+    localStorage.setItem(GNSS_KEY, JSON.stringify({ net: gnss.net, antenna: gnss.antenna, rule: gnss.rule.id, caster }));
   } catch {
     /* memoria del browser non disponibile */
   }
@@ -118,7 +124,27 @@ function saveGnssSettings() {
 
 /// Il ricevitore esterno dà posizioni (negli ultimi 5 secondi): prende il posto del GPS del telefono.
 export function receiverActive() {
-  return !!gnss.fix && Date.now() - gnss.fixAt < 5000 && gnss.fix.solution !== 'invalid';
+  return !!gnss.fix && Date.now() - gnss.fixAt < RECEIVER_FRESH_MS && gnss.fix.solution !== 'invalid';
+}
+
+/// Si lavora col ricevitore esterno, anche se in questo momento tace. Il GPS del telefono (metri
+/// invece di centimetri) non lo sostituisce mai da solo: prima va scollegato il ricevitore.
+export const receiverInUse = () => gnss.inUse || !!gnss.bridge;
+
+export const RECEIVER_SILENT = 'No position from the receiver. To use the phone GPS instead, disconnect it in Layers → GNSS receiver';
+
+/// Il ricevitore è stato scollegato a mano: da qui vale il GPS del telefono.
+function releaseReceiver() {
+  gnss.bridge = '';
+  gnss.receiverOnline = false;
+  gnss.inUse = false;
+  gnss.fix = null;
+  gnss.occupation = null;
+  setState({ gps: null, gpsSnap: null });
+  updateGpsLayer();
+  updateSurveyStatus();
+  $('#gps-chip').hidden = true;
+  startGps(true);
 }
 
 /// Quota sul livello del mare da una posizione del ricevitore: ellissoidica meno il geoide
@@ -129,7 +155,10 @@ export function receiverElevation(hEll: number | null, hMsl: number | null, lon:
   return h == null ? null : Math.round(h * 1000) / 1000;
 }
 
-function qualityAttrs(q: { solution: string; sigmaH: number | null; sigmaV: number | null; satellites: number; pdop: number | null; epochs: number }): Record<string, Attr> {
+function qualityAttrs(q: {
+  solution: string; sigmaH: number | null; sigmaV: number | null; satellites: number; pdop: number | null; epochs: number;
+  spreadH: number | null; age: number | null;
+}): Record<string, Attr> {
   const f = (v: number | null, d = 3): Attr => (v == null ? 'Null' : { Float: Math.round(v * 10 ** d) / 10 ** d });
   return {
     gnss_sol: { Text: q.solution },
@@ -138,13 +167,26 @@ function qualityAttrs(q: { solution: string; sigmaH: number | null; sigmaV: numb
     gnss_sat: { Int: q.satellites },
     gnss_pdop: f(q.pdop, 1),
     gnss_ep: { Int: q.epochs },
+    gnss_spr: f(q.spreadH),
+    gnss_age: f(q.age, 1),
     gnss_ant: { Text: G.antennaLabel(gnss.antenna) },
     gnss_corr: gnss.ntrip?.state === 'streaming' ? { Text: `${gnss.caster.host}/${gnss.caster.mountpoint}` } : 'Null',
   };
 }
 
+/// Qualità di un'epoca sola (la dispersione non c'è).
 export function fixQuality(f: G.Fix) {
-  return qualityAttrs({ solution: f.solution, sigmaH: G.sigmaH(f), sigmaV: f.sigma_alt, satellites: f.satellites, pdop: f.pdop, epochs: 1 });
+  return qualityAttrs({ solution: f.solution, sigmaH: G.sigmaH(f), sigmaV: f.sigma_alt, satellites: f.satellites, pdop: f.pdop, epochs: 1, spreadH: null, age: f.age });
+}
+
+/// Qualità di una media di epoche.
+export function averageQuality(a: G.Average) {
+  return qualityAttrs({ ...a, spreadH: a.epochs > 1 ? a.spreadH : null });
+}
+
+/// Punto preso col GPS del telefono: si scrive, così dopo non sembra un punto del ricevitore.
+export function phoneQuality(accuracy: number): Record<string, Attr> {
+  return { gnss_sol: { Text: 'phone' }, gnss_sh: { Float: Math.round(accuracy * 10) / 10 } };
 }
 
 function onReceiverFix(raw: G.Fix) {
@@ -152,9 +194,10 @@ function onReceiverFix(raw: G.Fix) {
   const f = G.toGround(raw, gnss.antenna);
   gnss.fix = f;
   gnss.fixAt = Date.now();
-  if (f.solution === 'invalid' || !Number.isFinite(f.lat)) return;
+  if (f.solution === 'invalid' || !Number.isFinite(f.lat)) return onNoSolution(f);
+  gnss.inUse = true;
   const sh = G.sigmaH(f);
-  const gps = { lngLat: [f.lon, f.lat] as [number, number], accuracy: sh ?? (f.hdop ?? 2) * 3, altitude: f.h_msl, at: Date.now() };
+  const gps = { lngLat: [f.lon, f.lat] as [number, number], accuracy: sh ?? (f.hdop ?? 2) * 3, altitude: f.h_msl, at: Date.now(), fix: f };
   setState({ gps });
   const chip = $('#gps-chip');
   chip.hidden = false;
@@ -163,17 +206,33 @@ function onReceiverFix(raw: G.Fix) {
   updateGpsLayer();
   updateSurveyStatus();
   recordTrackSample(f.lon, f.lat, f.h_msl, gps.accuracy);
-  if (followGps) map.easeTo({ center: gps.lngLat });
+  if (followGps) map.easeTo({ center: onMap(gps.lngLat) });
   if (waitingForGps) jumpToGps();
   // Il ricevitore è appena arrivato durante il disegno: compare «Measure».
   if (mode.kind === 'draw' && !document.getElementById('d-measure')) renderDrawbar();
-  if (gnss.occupation && mode.kind === 'draw') {
+  if (gnss.occupation && (mode.kind === 'draw' || mode.kind === 'stake')) {
     const avg = gnss.occupation.push(f);
-    if (avg) return finishMeasure(avg);
+    if (avg) return mode.kind === 'stake' ? finishStakeMeasure(avg) : finishMeasure(avg);
     updateMeasureInfo();
   }
   const sheetInfo = document.getElementById('gnss-live');
   if (sheetInfo) sheetInfo.innerHTML = liveFixHtml();
+}
+
+/// Il ricevitore parla ma non ha una posizione (cielo coperto, appena acceso): quella di prima
+/// non vale più, e un punto in corso riparte da capo.
+function onNoSolution(f: G.Fix) {
+  setState({ gps: null });
+  const chip = $('#gps-chip');
+  chip.hidden = false;
+  chip.textContent = `RECEIVER: no position · ${f.satellites} sat`;
+  chip.className = 'chip poor';
+  updateGpsLayer();
+  updateSurveyStatus();
+  if (gnss.occupation) {
+    gnss.occupation.push({ ...f, solution: 'invalid' });
+    updateMeasureInfo();
+  }
 }
 
 function onReceiverStatus(line: string) {
@@ -191,9 +250,10 @@ function onReceiverStatus(line: string) {
   } else if (kind === '#NOT_FOUND') {
     toast(`Receiver “${rest[0]}” not found: is it on? Retrying…`, 5000);
   } else if (kind === '#DISCONNECTED') {
+    // Collegamento caduto, non chiuso da chi misura: il GPS del telefono non subentra.
     gnss.bridge = '';
     gnss.receiverOnline = false;
-    toast('GNSS bridge disconnected', 5000);
+    toast(gnss.inUse ? 'Receiver disconnected: connect it again. Until then no points are measured' : 'GNSS bridge disconnected', 6000);
   }
 }
 
@@ -376,7 +436,7 @@ export function showReceiver() {
             </details>`
           : ''
       }
-      ${gnss.bridge ? `<button class="btn wide danger" id="gnss-disconnect">Disconnect</button>` : ''}
+      ${receiverInUse() ? `<button class="btn wide danger" id="gnss-disconnect">${gnss.bridge ? 'Disconnect and use the phone GPS' : 'Stop waiting for it and use the phone GPS'}</button>` : ''}
       <details class="settings"${ntripRunning() ? ' open' : ''}><summary>RTK corrections (NTRIP)</summary>
         <p class="muted">The phone downloads the corrections from a caster (regional network or your own base) and passes them to the receiver.</p>
         <div class="field"><label for="nt-preset">Saved presets &amp; templates</label>
@@ -412,6 +472,7 @@ export function showReceiver() {
   $('#gnss-sky', sheet).onclick = showSkyplotSheet;
   $<HTMLSelectElement>('#gnss-rule', sheet).onchange = (ev) => {
     gnss.rule = G.RULES.find((r) => r.id === (ev.target as HTMLSelectElement).value) ?? G.RULES[1];
+    saveGnssSettings();
   };
   const num = (id: string, fallback: number) => {
     const v = Number((sheet.querySelector<HTMLInputElement>(id)?.value ?? '').replace(',', '.'));
@@ -486,7 +547,7 @@ export function showReceiver() {
     box.innerHTML = '<p class="muted">Asking the caster…</p>';
     try {
       gnss.mounts = await G.sourcetable(c);
-      const here = gps?.lngLat;
+      const here = gps?.lngLat ?? phonePosition;
       const dist = (m: G.Mount) =>
         here && m.lat != null && m.lon != null ? Math.hypot((m.lat - here[1]) * 111, (m.lon - here[0]) * 111 * Math.cos((here[1] * Math.PI) / 180)) : null;
       const list = gnss.mounts.map((m) => ({ m, d: dist(m) })).sort((a, b) => (a.d ?? 1e9) - (b.d ?? 1e9));
@@ -519,7 +580,7 @@ export function showReceiver() {
     if (!c.host || !c.mountpoint) return toast('Write the caster address and choose a mountpoint');
     if (!gnss.bridge) toast('No receiver connected yet: corrections will reach it once it is', 5000);
     try {
-      await G.ntripStart(c, gps ? gps.lngLat : null);
+      await G.ntripStart(c, gps?.lngLat ?? phonePosition);
     } catch (e) {
       toast((e as Error).message, 5000);
     }
@@ -578,7 +639,7 @@ export function showReceiver() {
       gnss.bridge = 'Simulated receiver';
     } else {
       G.stopSimulation();
-      gnss.bridge = '';
+      releaseReceiver();
     }
     showReceiver();
   });
@@ -620,8 +681,7 @@ export function showReceiver() {
       await invoke('plugin:device|spp_disconnect').catch(() => undefined);
     }
     await G.disconnectBridge().catch(() => undefined);
-    gnss.bridge = '';
-    gnss.fix = null;
+    releaseReceiver();
     showReceiver();
   });
 }
@@ -636,14 +696,22 @@ export function startMeasure() {
   updateMeasureInfo();
 }
 
-function updateMeasureInfo() {
-  const el = document.getElementById('d-measure-info');
+/// A che punto è la misura in corso, nella barra del disegno o del picchettamento.
+export function updateMeasureInfo() {
+  const el = document.getElementById('d-measure-info') ?? document.getElementById('s-measure-info');
   const occ = gnss.occupation;
   if (!el || !occ) return;
   const f = gnss.fix;
-  el.textContent = occ.lastProblems.length
-    ? `Waiting: ${occ.lastProblems[0]}`
-    : `Measuring ${occ.good.length}/${occ.rule.epochs}${f ? ` · ${f.solution} ±${G.cm(G.sigmaH(f) ?? 0)}` : ''}`;
+  const why = receiverActive() ? occ.lastProblems[0] : 'no position from the receiver';
+  el.textContent = why && !occ.good.length || !receiverActive()
+    ? `Waiting: ${why}`
+    : `Measuring ${occ.good.length}/${occ.rule.epochs}${f ? ` · ${f.solution} ±${G.cm(G.sigmaH(f) ?? 0)}` : ''}${why ? ` · restarted: ${why}` : ''}`;
+}
+
+/// Fine della misura chiesta con «Store» nel picchettamento.
+function finishStakeMeasure(avg: G.Average) {
+  gnss.occupation = null;
+  void finishStake(avg.lon, avg.lat, receiverElevation(avg.hEll, avg.hMsl, avg.lon, avg.lat), averageQuality(avg));
 }
 
 function finishMeasure(avg: G.Average) {
@@ -652,7 +720,7 @@ function finishMeasure(avg: G.Average) {
   // Con la localizzazione attiva il punto va nel sistema dei punti noti.
   const [lon, lat, h] = localizeMeasured(avg.lon, avg.lat, receiverElevation(avg.hEll, avg.hMsl, avg.lon, avg.lat));
   setState({ pendingElevation: h });
-  setState({ pendingQuality: qualityAttrs({ solution: avg.solution, sigmaH: avg.sigmaH, sigmaV: avg.sigmaV, satellites: avg.satellites, pdop: avg.pdop, epochs: avg.epochs }) });
+  setState({ pendingQuality: averageQuality(avg) });
   mode.vertices.push([lon, lat]);
   map.jumpTo({ center: [lon, lat] });
   haptic('success');
@@ -742,7 +810,7 @@ async function ensureSppListener() {
         if (gnss.bridge.startsWith('SPP:')) {
           gnss.bridge = '';
           gnss.receiverOnline = false;
-          toast('Bluetooth SPP receiver disconnected');
+          toast('Bluetooth receiver disconnected: connect it again. Until then no points are measured', 6000);
         }
         return;
       }

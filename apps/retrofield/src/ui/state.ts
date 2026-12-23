@@ -12,11 +12,14 @@ type Mode =
 
 export let current: LocalProject | null = null;
 export let mode: Mode = { kind: 'idle' };
-/// L'ultima posizione (telefono o ricevitore esterno); `at` = quando è arrivata.
-export let gps: { lngLat: [number, number]; accuracy: number; altitude: number | null; at: number } | null = null;
-/// Una posizione più vecchia di così non si usa per mettere punti (telefono bloccato, app sospesa).
+/// L'ultima posizione; `at` = quando è arrivata, `fix` = l'epoca del ricevitore esterno da cui
+/// viene (null: GPS del telefono). Le coordinate sono quelle misurate, senza localizzazione.
+export let gps: { lngLat: [number, number]; accuracy: number; altitude: number | null; at: number; fix: G.Fix | null } | null = null;
+/// Una posizione più vecchia di così non si usa per mettere punti (telefono bloccato, app
+/// sospesa). Il ricevitore ne manda almeno una al secondo: se tace, dopo 5 s non vale più.
 const GPS_FRESH_MS = 15000;
-export const gpsFresh = () => !!gps && Date.now() - gps.at < GPS_FRESH_MS;
+export const RECEIVER_FRESH_MS = 5000;
+export const gpsFresh = () => !!gps && Date.now() - gps.at < (gps.fix ? RECEIVER_FRESH_MS : GPS_FRESH_MS);
 export let followGps = false;
 export let basemap = 0; // indice in tiles; -1 OpenStreetMap; -2 nessuno
 /// Visibilità scelta in campo: resta sul dispositivo, non cambia il progetto.
@@ -30,10 +33,11 @@ export const findLayer = (id: number) => activeMap().layers.find((l) => l.id ===
 export const editable = (l: Layer) => l.dataset.geometry_type !== 'None' && l.selectable !== false;
 
 /// La posizione GPS su cui è stato portato il mirino («To GPS») e la quota del punto in corso.
-export let gpsSnap: { lngLat: [number, number]; altitude: number | null; fix: G.Fix | null } | null = null;
+/// `lngLat` è quella misurata, `centre` dove sta il mirino (localizzata, se la localizzazione è attiva).
+export let gpsSnap: { lngLat: [number, number]; centre: [number, number]; altitude: number | null; accuracy: number; fix: G.Fix | null } | null = null;
 export let waitingForGps = false;
 export let pendingElevation: number | null = null;
-/// Campi di qualità GNSS del punto in corso (gnss_sol, gnss_sh…), dal ricevitore esterno.
+/// Campi di qualità GNSS del punto in corso (gnss_sol, gnss_sh…).
 export let pendingQuality: Record<string, Attr> | null = null;
 
 /// Cambia lo stato condiviso dagli altri moduli (le variabili esportate si leggono ma non si assegnano da fuori).

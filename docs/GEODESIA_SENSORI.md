@@ -29,10 +29,12 @@ ceramici in ricognizione).
 
   | campo | contenuto |
   |---|---|
-  | `gnss_sol` | soluzione: fix, float, dgps, singola |
+  | `gnss_sol` | soluzione: fix, float, dgps, single; `phone` = GPS del telefono; `offset` = ricavato da distanza e azimut (o due distanze), senza σ |
   | `gnss_sh`, `gnss_sv` | σ orizzontale e verticale in metri (da NMEA GST) |
   | `gnss_sat`, `gnss_pdop` | satelliti usati, PDOP |
   | `gnss_ep` | epoche mediate nello stazionamento |
+  | `gnss_spr` | dispersione delle epoche intorno alla media, m |
+  | `gnss_age` | età delle correzioni, la peggiore fra le epoche usate, s |
   | `gnss_ant` | altezza e modello dell'antenna |
   | `gnss_corr` | sorgente delle correzioni (mountpoint NTRIP o base) |
   | `gnss_datum` | datum ed epoca (es. `ETRF2000@2008.0`) |
@@ -121,8 +123,18 @@ Funzioni in app:
   stazione (dal 1005/1006). Correzioni passate al ricevitore collegato. Da terminale:
   `retrofield ntrip <host> <porta> [mountpoint utente password] [--to host:porta]`;
 - **regole di accettazione per layer**, per esempio:
-  - *Rilievo di dettaglio*: solo `fix`, σH ≤ 2 cm, σV ≤ 3 cm, media di almeno 5 epoche;
-  - *Frammenti ceramici*: `fix` o `float`, σH ≤ 10 cm, una sola epoca (punto in un tocco);
+  - *Rilievo di dettaglio*: solo `fix`, σH ≤ 2 cm, σV ≤ 3 cm, PDOP ≤ 4, correzioni di 10 s al
+    massimo, media di almeno 5 epoche raccolte entro 2 cm (3 in quota), altrimenti si riparte;
+  - *Frammenti ceramici*: `fix` o `float`, σH ≤ 10 cm, PDOP ≤ 6, correzioni di 30 s al massimo,
+    una sola epoca (punto in un tocco);
+  - la stessa regola vale per ogni tasto che usa la posizione del ricevitore: «Measure», «To GPS» +
+    «Here» o «Vertex», «Offset» (per la stazione) e «Store» nel picchettamento. Se il ricevitore
+    non manda l'età delle correzioni il campo resta vuoto; se non manda il PDOP vale l'HDOP;
+  - **una sorgente sola**: finché si lavora col ricevitore esterno il GPS del telefono non lo
+    sostituisce, nemmeno se il ricevitore tace o il collegamento cade. Prima va scollegato a mano;
+- **localizzazione**: ogni posizione confrontata coi punti del progetto (salvataggio, picchettamento,
+  punto sulla mappa) passa da `localizeMeasured`. Con i punti noti quasi in fila (più stretti di un
+  quinto della lunghezza) la quota si corregge solo lungo la fila, e l'app lo dice;
 - **controllo giornaliero**: ripetizione di punti noti, scarto registrato nel progetto;
 - **antenna**: altezza palina + offset del centro di fase (fatto: le quote del ricevitore sono
   portate a terra, campo `gnss_ant`; il profilo per modello di antenna è ancora da fare).

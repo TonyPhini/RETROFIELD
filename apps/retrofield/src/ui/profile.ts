@@ -9,7 +9,7 @@ import { $, esc, icon } from './dom';
 import { elevationFromGps } from './form';
 import { layerByName } from './links';
 import { siteLocalization } from './localization';
-import { gnss, receiverActive, receiverElevation } from './receiver';
+import { receiverElevation, receiverInUse } from './receiver';
 import { current, gps, gpsFresh } from './state';
 
 // --- profilo di lavoro (Survey, Archaeology, Geology): ordine di modelli e layer --------
@@ -50,10 +50,12 @@ export function updateSurveyStatus() {
   if (!el || el.hidden) return;
   const code = currentCrs();
   if (!gpsFresh() || !gps) {
-    el.innerHTML = `<div class="ss-row"><span class="ss-sol poor">NO POSITION</span><span class="muted">Tap GPS, or connect the receiver (Layers → GNSS receiver)</span></div>`;
+    el.innerHTML = `<div class="ss-row"><span class="ss-sol poor">NO POSITION</span><span class="muted">${
+      receiverInUse() ? 'The receiver sends no position (Layers → GNSS receiver)' : 'Tap GPS, or connect the receiver (Layers → GNSS receiver)'
+    }</span></div>`;
     return;
   }
-  const rx = receiverActive() && gnss.fix ? gnss.fix : null;
+  const rx = gps.fix;
   const [lon, lat] = gps.lngLat;
   let h = rx ? receiverElevation(rx.h_ell, rx.h_msl, lon, lat) : elevationFromGps(gps.altitude, lon, lat);
   let e: number | null = null, n: number | null = null;
