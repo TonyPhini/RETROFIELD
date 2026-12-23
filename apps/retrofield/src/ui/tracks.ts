@@ -22,7 +22,7 @@ import {
 } from '../tracks';
 
 import { $, esc, icon } from './dom';
-import { elevationFromGps, persist } from './form';
+import { persist } from './form';
 import { startGps } from './gps';
 import { renderProject } from './layers';
 import { layerByName } from './links';
@@ -102,11 +102,10 @@ export function isRecordingTrack() {
   return rec.active;
 }
 
-/// Chiamata a ogni nuova posizione GPS / GNSS.
-export function recordTrackSample(lon: number, lat: number, altitude: number | null, accuracy?: number) {
+/// Chiamata a ogni nuova posizione GPS / GNSS; `ele` è la quota sul mare.
+export function recordTrackSample(lon: number, lat: number, ele: number | null, accuracy?: number) {
   const now = Date.now();
   if (rec.active && !rec.paused) {
-    const ele = elevationFromGps(altitude, lon, lat);
     const prev = rec.points[rec.points.length - 1];
     const dist = prev ? haversineM(prev.lon, prev.lat, lon, lat) : Infinity;
     const dt = prev ? now - prev.t : Infinity;

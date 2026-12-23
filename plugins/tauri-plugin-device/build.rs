@@ -6,6 +6,7 @@ const COMMANDS: &[&str] = &[
     "mail",
     "haptic",
     "volume_keys",
+    "accessory_watch",
     "secret_get",
     "secret_set",
     "secret_delete",

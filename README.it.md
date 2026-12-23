@@ -79,6 +79,7 @@ schede, foto e GPS, e poi si sincronizza con l'ufficio. Pensata per RustGIS e sc
 | Strumenti GIS da campo: righello rapido distanze/aree, snapping e modifica vertici, multi-foto + editor schizzo 1-bit, layer WMS (Catasto, Geoportale, personalizzati), ricerca globale | ✅ fatto |
 | Topografia avanzata: COGO (inverso, polare, intersezione, progressiva/offset, picchettamento da coordinate), report qualità GNSS (RMSE su punti ripetuti), Shapefile `.zip`, import LandXML e Leica GSI | ✅ fatto |
 | Bluetooth classico (SPP / RFCOMM) nativo su Android, per ricevitori che mandano NMEA da soli (GGA e GST) | 🟡 scritto, mai provato su un ricevitore vero; con Leica e GeoMax può servire prima accendere l'uscita NMEA col loro programma |
+| Ricevitori che arrivano all'app attraverso la posizione del telefono (accessori certificati Apple come Bad Elf o Emlid Reach RX, posizione fittizia di Android): altezza dell'antenna chiesta, precisione dichiarata, punto salvato come `external` | 🟡 provato solo con posizioni simulate; il telefono non dice se la soluzione è fix o float |
 | Mappe offline locali (PMTiles v3 e MBTiles SQLite nativo) + dashboard web 1-bit su `retrofield-server` (`/dashboard`) | ✅ fatto |
 | Plugin per RustGIS desktop | ⏳ da fare |
 

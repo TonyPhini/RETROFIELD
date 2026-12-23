@@ -12,7 +12,8 @@ export interface Fix {
   h_ell: number | null;
   h_msl: number | null;
   solution: Solution;
-  satellites: number;
+  /// null se la fonte non lo dice (ricevitore esterno visto dal telefono).
+  satellites: number | null;
   hdop: number | null;
   pdop: number | null;
   sigma_lat: number | null;
@@ -22,8 +23,11 @@ export interface Fix {
   station: string | null;
 }
 
-export type Solution = 'invalid' | 'other' | 'single' | 'dgps' | 'float' | 'fix';
-const RANK: Record<Solution, number> = { invalid: 0, other: 1, single: 2, dgps: 3, float: 4, fix: 5 };
+/// `external`: ricevitore esterno le cui posizioni arrivano dal telefono (external.ts). Il telefono
+/// non dice se la soluzione è fix o float: dove basta il float garantisce la σH richiesta dalla
+/// regola, dove serve il fix si rifiuta.
+export type Solution = 'invalid' | 'other' | 'single' | 'dgps' | 'external' | 'float' | 'fix';
+const RANK: Record<Solution, number> = { invalid: 0, other: 1, single: 2, dgps: 3, external: 4, float: 4, fix: 5 };
 
 export const sigmaH = (f: Fix) => (f.sigma_lat != null && f.sigma_lon != null ? Math.hypot(f.sigma_lat, f.sigma_lon) : null);
 
@@ -69,7 +73,8 @@ export const RULES: Rule[] = [
 /// Perché un'epoca non va bene (vuoto se va bene).
 export function problems(rule: Rule, f: Fix): string[] {
   const out: string[] = [];
-  if (RANK[f.solution] < RANK[rule.min]) out.push(`solution ${f.solution} (needs ${rule.min})`);
+  if (RANK[f.solution] < RANK[rule.min])
+    out.push(f.solution === 'external' ? `the phone does not say if the solution is ${rule.min}, and this rule needs it` : `solution ${f.solution} (needs ${rule.min})`);
   // Correzioni vecchie: il ricevitore può restare in fix con una σ ottimista mentre deriva.
   if (rule.maxAge != null && f.age != null && f.age > rule.maxAge) out.push(`corrections ${f.age.toFixed(0)} s old (max ${rule.maxAge} s)`);
   const sh = sigmaH(f);
@@ -82,7 +87,8 @@ export function problems(rule: Rule, f: Fix): string[] {
       if (sh != null) out.push('no vertical precision from the receiver (GST)');
     } else if (f.sigma_alt > rule.maxSigmaV) out.push(`σV ${cm(f.sigma_alt)} (max ${cm(rule.maxSigmaV)})`);
   }
-  if (rule.maxPdop != null) {
+  // Di un ricevitore esterno il telefono non dà né PDOP né satelliti: restano σ e dispersione.
+  if (rule.maxPdop != null && f.solution !== 'external') {
     // Senza GSA niente PDOP: vale almeno l'HDOP della GGA, che è sempre più piccolo.
     const dop = f.pdop ?? f.hdop;
     if (dop == null) out.push('no PDOP from the receiver (turn on GSA)');
@@ -110,7 +116,7 @@ export interface Average {
   /// La peggiore età delle correzioni tra le epoche usate, s.
   age: number | null;
   pdop: number | null;
-  satellites: number;
+  satellites: number | null;
   /// Ora dell'ultima epoca e stazione di riferimento.
   time: number;
   date: [number, number, number] | null;
@@ -135,6 +141,7 @@ export function average(fixes: Fix[]): Average | null {
   const sh = allOf(fixes, sigmaH);
   const sv = allOf(fixes, (f) => f.sigma_alt);
   const pd = allOf(fixes, (f) => f.pdop);
+  const sats = allOf(fixes, (f) => f.satellites);
   const ages = fixes.map((f) => f.age).filter((a): a is number => a != null);
   const h = he ?? hm;
   const last = fixes[fixes.length - 1];
@@ -152,7 +159,7 @@ export function average(fixes: Fix[]): Average | null {
     spreadV,
     age: ages.length ? Math.max(...ages) : null,
     pdop: pd && mean(pd),
-    satellites: Math.min(...fixes.map((f) => f.satellites)),
+    satellites: sats && Math.min(...sats),
     time: last.time,
     date: last.date ?? null,
     station: last.station,

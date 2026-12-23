@@ -11,7 +11,7 @@
     "tauri": "tauri",
     "dev:ios": "tauri ios dev",
     "dev:android": "tauri android dev",
-    "check": "tsc --noEmit && node scripts/check-topo.ts && node scripts/check-rebase.ts && node scripts/check-parts.ts && node scripts/check-gnss-rules.ts && node scripts/check-geodesy.ts && node scripts/check-geology.ts && node scripts/check-pointsio.ts && node scripts/check-pointquality.ts && node scripts/check-export.ts && node scripts/check-tracks.ts && node scripts/check-cogo-formats.ts && node scripts/check-pano360.ts && node scripts/check-dtm-catasto.ts && node scripts/check-khimaira.ts && node scripts/check-exif.ts && node scripts/check-crs-tools.ts",
+    "check": "tsc --noEmit && node scripts/check-topo.ts && node scripts/check-rebase.ts && node scripts/check-parts.ts && node scripts/check-gnss-rules.ts && node scripts/check-external.ts && node scripts/check-geodesy.ts && node scripts/check-geology.ts && node scripts/check-pointsio.ts && node scripts/check-pointquality.ts && node scripts/check-export.ts && node scripts/check-tracks.ts && node scripts/check-cogo-formats.ts && node scripts/check-pano360.ts && node scripts/check-dtm-catasto.ts && node scripts/check-khimaira.ts && node scripts/check-exif.ts && node scripts/check-crs-tools.ts",
     "e2e": "node scripts/e2e.ts"
   },
   "dependencies": {

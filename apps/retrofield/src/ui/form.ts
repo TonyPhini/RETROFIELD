@@ -15,6 +15,7 @@ import { crsSystem, formatCoords, fromWgs84, geoidUndulation, toWgs84 } from '..
 import { PERIODS, RELATIONS, TABLE_LAYERS } from '../vocab';
 import { files, projects } from '../store';
 import { formatPlane } from '../geology';
+import type { Fix } from '../gnss_rules';
 import { isPanoramaSize } from '../pano360';
 import { metresPerDegree, polylineLength } from '../topo';
 
@@ -28,6 +29,7 @@ import { refreshLayer, renderProject, setSelected, updateHeader } from './layers
 import { nextCode, polygonArea, relationCodes, spatialLinks, tableGeometry } from './links';
 import { onMap } from './localization';
 import { map } from './map';
+import { receiverElevation } from './receiver';
 import { ask, askConfirm, closeSheet, openSheet, toast, whenSheetCloses } from './sheet';
 import { stakeable, startStake } from './stake';
 import { activeMap, current, findLayer, gps, mode, objectUrls, pendingElevation, pendingQuality, setState } from './state';
@@ -222,7 +224,7 @@ export function openForm(layerId: number, fid: number | null, geometry?: unknown
     const lat = g?.Point?.y ?? gps?.lngLat[1] ?? null;
     const eleCol = fields.findIndex((f) => coordRole(f) === 'elevation');
     const eleInput = eleCol >= 0 ? Number(sheet.querySelector<HTMLInputElement>(`#f${eleCol}`)?.value.replace(',', '.')) : NaN;
-    const elevation = Number.isFinite(eleInput) ? eleInput : (gps?.altitude != null && lon != null && lat != null ? elevationFromGps(gps.altitude, lon, lat) : null);
+    const elevation = Number.isFinite(eleInput) ? eleInput : (gps ? gpsElevation(gps) : null);
     return {
       project: current?.title ?? 'RETROFIELD',
       label: feature ? featureTitle(layer, feature) : layer.name,
@@ -709,10 +711,16 @@ export function autoCoords(geometry: unknown): { easting: number; northing: numb
 /// ellissoidica, a cui si toglie il geoide EGM2008.
 export function elevationFromGps(altitude: number | null, lon: number, lat: number): number | null {
   if (altitude == null) return null;
-  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  if (ios) return Math.round(altitude * 100) / 100;
+  if (altitudeIsSeaLevel()) return Math.round(altitude * 100) / 100;
   const n = geoidUndulation(lon, lat);
   return n == null ? null : Math.round((altitude - n) * 100) / 100;
+}
+
+export const altitudeIsSeaLevel = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+/// Quota sul mare di una posizione, del ricevitore (a terra, senza palina) o del telefono.
+export function gpsElevation(g: { lngLat: [number, number]; altitude: number | null; fix: Fix | null }): number | null {
+  return g.fix ? receiverElevation(g.fix.h_ell, g.fix.h_msl, ...g.lngLat) : elevationFromGps(g.altitude, ...g.lngLat);
 }
 
 /// Porta il mirino sulla posizione GPS (del ricevitore esterno, se collegato) e la ricorda.

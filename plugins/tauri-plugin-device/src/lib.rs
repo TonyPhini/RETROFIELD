@@ -52,6 +52,7 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             commands::mail,
             commands::haptic,
             commands::volume_keys,
+            commands::accessory_watch,
             commands::secret_get,
             commands::secret_set,
             commands::secret_delete,

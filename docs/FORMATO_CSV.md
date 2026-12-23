@@ -33,7 +33,7 @@ Versione del 23 dicembre 2026. Serve anche allo scambio con openrustgnss, che le
 | `elevation` | m | Quota **sul livello del mare** (geoide). Se si ha solo l'ellissoidica, lasciarla vuota |
 | `code` | | Codice, con numero di linea e comando: `MU1`, `MU1 B` |
 | `description` | | Testo libero |
-| `gnss_sol` | | `fix`, `float`, `dgps`, `single`, `other`; RETROFIELD scrive anche `phone` e `offset` |
+| `gnss_sol` | | `fix`, `float`, `dgps`, `single`, `other`; RETROFIELD scrive anche `phone`, `offset` ed `external` (ricevitore esterno visto attraverso il telefono: fix o float non noto) |
 | `gnss_sh` | m | σ in pianta, √(σE² + σN²) |
 | `gnss_sv` | m | σ in quota |
 | `gnss_sat` | | Satelliti usati |

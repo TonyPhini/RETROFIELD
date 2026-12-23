@@ -1,7 +1,9 @@
 // Funzioni native iOS di RETROFIELD: Keychain, foglio di condivisione, screenshot, Mail,
-// feedback aptico, tasti del volume per misurare e registro errori gravi Swift.
+// feedback aptico, tasti del volume per misurare, posizioni dei ricevitori GNSS certificati Apple
+// e registro errori gravi Swift.
 
 import AVFoundation
+import CoreLocation
 import MediaPlayer
 import MessageUI
 import Security
@@ -126,6 +128,67 @@ final class VolumeKeys: NSObject {
     s.sendActions(for: .valueChanged)
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { self.resetting = false }
   }
+}
+
+/// Una posizione data da un accessorio, con quello che la pagina web non vede.
+struct AccessoryPosition: Encodable {
+  let lat: Double
+  let lon: Double
+  let accuracy: Double
+  let altitude: Double?
+  let altitudeAccuracy: Double?
+  let ellipsoidal: Double?
+  /// Millisecondi dal 1970, come nella pagina web.
+  let timestamp: Double
+}
+
+/// Ricevitori GNSS certificati Apple (MFi: Bad Elf, Emlid Reach RX). iOS li mette al posto del GPS
+/// interno e nella pagina web non si distinguono; qui si mandano solo le posizioni che iOS dice
+/// arrivate da un accessorio. Quelle del telefono restano alla pagina.
+final class AccessoryLocation: NSObject, CLLocationManagerDelegate {
+  static let shared = AccessoryLocation()
+  var onPosition: ((AccessoryPosition) -> Void)?
+  private var manager: CLLocationManager?
+
+  func start() {
+    guard manager == nil else { return }
+    let m = CLLocationManager()
+    m.delegate = self
+    m.desiredAccuracy = kCLLocationAccuracyBest
+    m.distanceFilter = kCLDistanceFilterNone
+    m.pausesLocationUpdatesAutomatically = false
+    manager = m
+    m.startUpdatingLocation()
+  }
+
+  /// Nel simulatore non ci sono accessori: avviando l'app con `SIMCTL_CHILD_RETROFIELD_ACCESSORY=1
+  /// xcrun simctl launch …` valgono come tali le posizioni simulate.
+  private static func fromAccessory(_ l: CLLocation) -> Bool {
+    #if targetEnvironment(simulator)
+      if ProcessInfo.processInfo.environment["RETROFIELD_ACCESSORY"] != nil { return true }
+    #endif
+    return l.sourceInformation?.isProducedByAccessory == true
+  }
+
+  func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+    for l in locations where Self.fromAccessory(l) && l.horizontalAccuracy > 0 {
+      let vertical = l.verticalAccuracy > 0
+      onPosition?(
+        AccessoryPosition(
+          lat: l.coordinate.latitude,
+          lon: l.coordinate.longitude,
+          accuracy: l.horizontalAccuracy,
+          altitude: vertical ? l.altitude : nil,
+          altitudeAccuracy: vertical ? l.verticalAccuracy : nil,
+          ellipsoidal: vertical ? l.ellipsoidalAltitude : nil,
+          timestamp: (l.timestamp.timeIntervalSince1970 * 1000).rounded()
+        )
+      )
+    }
+  }
+
+  /// Errori passeggeri (nessuna posizione): la pagina ha già i suoi avvisi.
+  func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {}
 }
 
 func keyWindow() -> UIWindow? {
@@ -255,6 +318,14 @@ class DevicePlugin: Plugin {
       } else {
         VolumeKeys.shared.stop()
       }
+      invoke.resolve()
+    }
+  }
+
+  @objc public func accessoryWatch(_ invoke: Invoke) throws {
+    DispatchQueue.main.async {
+      AccessoryLocation.shared.onPosition = { [weak self] p in try? self?.trigger("accessory-position", data: p) }
+      AccessoryLocation.shared.start()
       invoke.resolve()
     }
   }

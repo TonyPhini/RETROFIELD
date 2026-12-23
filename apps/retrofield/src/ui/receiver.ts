@@ -5,21 +5,22 @@ import { invoke } from '../invoke';
 import { type Attr, type Layer } from '../rgis';
 import { formatCoords, geoidUndulation } from '../geodesy';
 import * as G from '../gnss';
+import { externalFix, looksExternal, type PhonePosition } from '../external';
 import { QUALITY_FIELDS, utcTime } from '../pointquality';
 import { getSecret, SECRET, secureStorage, setSecret } from '../secrets';
 
 import { currentCrs } from './coords';
 import { $, esc, icon } from './dom';
 import { finishDraw, renderDrawbar, updateSketch } from './draw';
-import { autoCoords, coordRole, jumpToGps } from './form';
+import { altitudeIsSeaLevel, autoCoords, coordRole, jumpToGps } from './form';
 import { phonePosition, startGps, updateGpsLayer } from './gps';
 import { polygonArea, spatialLinks } from './links';
 import { localizeMeasured, onMap } from './localization';
 import { map } from './map';
 import { updateSurveyStatus } from './profile';
-import { ask, closeSheet, openSheet, toast } from './sheet';
+import { ask, choose, closeSheet, openSheet, toast } from './sheet';
 import { finishStake } from './stake';
-import { findLayer, followGps, gps, mode, pendingElevation, pendingQuality, RECEIVER_FRESH_MS, setState, waitingForGps } from './state';
+import { findLayer, followGps, gps, gpsSnap, mode, pendingElevation, pendingQuality, RECEIVER_FRESH_MS, setState, waitingForGps } from './state';
 import { haptic } from './touch';
 import { recordTrackSample } from './tracks';
 
@@ -39,6 +40,9 @@ export const gnss: {
   /// Impostazioni ricordate sul telefono: ricevitore in rete, antenna, caster NTRIP.
   net: { host: string; port: number };
   antenna: G.Antenna;
+  /// Ricevitore esterno le cui posizioni arrivano dal telefono: la sua antenna (null finché chi
+  /// misura non la dice), se si è detto che non è un ricevitore da rilievo, quando si è sentito.
+  external: { antenna: G.Antenna | null; ignored: boolean; at: number };
   caster: G.Caster;
   ntrip: G.NtripStatus | null;
   mounts: G.Mount[];
@@ -58,6 +62,7 @@ export const gnss: {
   simulated: false,
   net: { host: '192.168.4.1', port: 10110 },
   antenna: { pole: 2, apc: 0 },
+  external: { antenna: null, ignored: false, at: 0 },
   caster: { host: '', port: 2101, mountpoint: '', user: '', password: '', v2: false },
   ntrip: null,
   mounts: [],
@@ -132,6 +137,13 @@ export function receiverActive() {
 /// invece di centimetri) non lo sostituisce mai da solo: prima va scollegato il ricevitore.
 export const receiverInUse = () => gnss.inUse || !!gnss.bridge;
 
+/// Le posizioni arrivano da un ricevitore esterno attraverso il telefono.
+const externalInUse = () => gnss.fix?.solution === 'external';
+
+/// L'antenna del ricevitore in uso. Quella di un ricevitore esterno vale solo finché è collegato:
+/// se il suo programma toglie già la palina è zero, e zero non deve restare per gli altri.
+const antennaInUse = (): G.Antenna => (externalInUse() ? (gnss.external.antenna ?? { pole: 0, apc: 0 }) : gnss.antenna);
+
 export const RECEIVER_SILENT = 'No position from the receiver. To use the phone GPS instead, disconnect it in Layers → GNSS receiver';
 
 /// Il ricevitore è stato scollegato a mano: da qui vale il GPS del telefono.
@@ -141,6 +153,8 @@ function releaseReceiver() {
   gnss.inUse = false;
   gnss.fix = null;
   gnss.occupation = null;
+  gnss.external = { antenna: null, ignored: false, at: 0 };
+  externalAsked = false;
   setState({ gps: null, gpsSnap: null });
   updateGpsLayer();
   updateSurveyStatus();
@@ -160,7 +174,7 @@ export function receiverElevation(hEll: number | null, hMsl: number | null, lon:
 const NO_QUALITY: Record<string, Attr> = Object.fromEntries(QUALITY_FIELDS.map((f) => [f.name, 'Null' as Attr]));
 
 function qualityAttrs(q: {
-  solution: string; sigmaH: number | null; sigmaV: number | null; satellites: number; pdop: number | null; epochs: number;
+  solution: string; sigmaH: number | null; sigmaV: number | null; satellites: number | null; pdop: number | null; epochs: number;
   spreadH: number | null; age: number | null; hEll: number | null; time: number; date?: G.Fix['date']; station: string | null;
 }): Record<string, Attr> {
   const f = (v: number | null, d = 3): Attr => (v == null ? 'Null' : { Float: Math.round(v * 10 ** d) / 10 ** d });
@@ -170,13 +184,14 @@ function qualityAttrs(q: {
     gnss_sol: { Text: q.solution },
     gnss_sh: f(q.sigmaH),
     gnss_sv: f(q.sigmaV),
-    gnss_sat: { Int: q.satellites },
+    gnss_sat: q.satellites == null ? 'Null' : { Int: q.satellites },
     gnss_pdop: f(q.pdop, 1),
     gnss_ep: { Int: q.epochs },
     gnss_spr: f(q.spreadH),
     gnss_age: f(q.age, 1),
-    gnss_ant: { Text: G.antennaLabel(gnss.antenna) },
-    gnss_corr: gnss.ntrip?.state === 'streaming' ? { Text: `${gnss.caster.host}/${gnss.caster.mountpoint}` } : 'Null',
+    gnss_ant: { Text: G.antennaLabel(antennaInUse()) },
+    // Le correzioni di un ricevitore esterno non passano dall'app.
+    gnss_corr: gnss.ntrip?.state === 'streaming' && q.solution !== 'external' ? { Text: `${gnss.caster.host}/${gnss.caster.mountpoint}` } : 'Null',
     h_ell: f(q.hEll),
     time_utc: time ? { Text: time } : 'Null',
     base: q.station ? { Text: q.station } : 'Null',
@@ -194,13 +209,86 @@ export function averageQuality(a: G.Average) {
 }
 
 /// Punto preso col GPS del telefono: si scrive, così dopo non sembra un punto del ricevitore.
+/// Sotto il metro si scrive al millimetro: arrotondata al decimetro, una precisione buona sarebbe 0.
 export function phoneQuality(accuracy: number): Record<string, Attr> {
-  return { ...NO_QUALITY, gnss_sol: { Text: 'phone' }, gnss_sh: { Float: Math.round(accuracy * 10) / 10 } };
+  const d = accuracy < 1 ? 1000 : 10;
+  return { ...NO_QUALITY, gnss_sol: { Text: 'phone' }, gnss_sh: { Float: Math.round(accuracy * d) / d } };
+}
+
+/// La domanda sull'antenna si apre da sola una volta; poi solo quando si prova a misurare.
+let externalAsked = false;
+let lastExternalStamp = 0;
+let lastAccessoryAt = 0;
+/// L'ultima posizione del ricevitore esterno, all'altezza dell'antenna.
+let lastExternal: G.Fix | null = null;
+
+/// Una posizione del telefono viene da un ricevitore esterno? `accessory`: lo dice iOS; altrimenti
+/// lo dice la precisione. Se sì passa da qui come quella di un ricevitore, con la sua antenna e la
+/// regola scelta, e chi chiama non la usa come GPS del telefono (true).
+export function takeExternal(p: PhonePosition, accessory: boolean): boolean {
+  if (accessory ? !(p.accuracy > 0) : !looksExternal(p.accuracy)) return false;
+  // Collegato all'app c'è già un ricevitore, anche se in questo momento tace: vale quello.
+  if (gnss.bridge || (gnss.inUse && !externalInUse())) return false;
+  gnss.external.at = Date.now();
+  if (gnss.external.ignored) return false;
+  // La stessa posizione arriva anche dalla pagina: un'epoca non vale per due.
+  if (accessory) lastAccessoryAt = Date.now();
+  else if (Date.now() - lastAccessoryAt < RECEIVER_FRESH_MS) return true;
+  if (p.timestamp === lastExternalStamp) return true;
+  lastExternalStamp = p.timestamp;
+  const f = (lastExternal = externalFix(p, accessory || altitudeIsSeaLevel(), geoidUndulation(p.lon, p.lat)));
+  // Finché non si sa dov'è l'antenna la quota del punto a terra non c'è.
+  onReceiverFix(gnss.external.antenna ? f : { ...f, h_ell: null, h_msl: null });
+  if (!externalAsked && !gnss.external.antenna) {
+    // Non sopra un'altra finestra: si riprova alla posizione dopo.
+    if (!document.querySelector('.dialog-scrim, .clino, .sketch-modal') && document.getElementById('sheet')!.hidden) void askExternalAntenna();
+  }
+  return true;
+}
+
+/// L'antenna del ricevitore esterno vale da subito, anche per il mirino già portato sulla posizione:
+/// quella presa prima della risposta non aveva la quota.
+function setExternalAntenna(a: G.Antenna) {
+  gnss.external.antenna = a;
+  if (lastExternal && receiverActive()) onReceiverFix(lastExternal);
+  if (gpsSnap) jumpToGps();
+}
+
+/// Dov'è l'antenna del ricevitore esterno. Prima di questa risposta non si misura.
+async function askExternalAntenna() {
+  externalAsked = true;
+  const sh = gnss.fix && G.sigmaH(gnss.fix);
+  const where = await choose(`The phone takes its position from an external receiver${sh != null ? ` (±${G.cm(sh)})` : ''}. Are its heights those of the antenna or of the ground?`, [
+    { id: 'pole', label: 'Of the antenna: write its height', primary: true },
+    { id: 'ground', label: 'Of the ground: its own app takes the pole off' },
+    { id: 'no', label: 'It is not a survey receiver (a car, for example)' },
+  ]);
+  if (where === 'no') {
+    releaseReceiver();
+    gnss.external.ignored = true;
+    return;
+  }
+  if (where === 'ground') setExternalAntenna({ pole: 0, apc: 0 });
+  else if (where === 'pole') {
+    const typed = await ask('Height of the antenna above the ground point (m): pole plus phase centre', { ok: 'Use', input: String(gnss.antenna.pole) });
+    if (typed == null) return;
+    const pole = Number(typed.trim().replace(',', '.'));
+    if (!typed.trim() || !Number.isFinite(pole) || pole < 0 || pole > 10) return toast('Check the antenna height (0–10 m)', 5000);
+    setExternalAntenna({ pole, apc: 0 });
+  } else return;
+  toast(`External receiver: ${G.antennaLabel(antennaInUse())}. The phone does not say if it is fix or float: check it in the receiver's app`, 7000);
+}
+
+/// Ricevitore esterno di cui non si sa ancora dov'è l'antenna: non si misura, e si chiede.
+export function antennaMissing(): boolean {
+  if (!externalInUse() || !receiverInUse() || gnss.external.antenna) return false;
+  if (!document.querySelector('.dialog-scrim')) void askExternalAntenna();
+  return true;
 }
 
 function onReceiverFix(raw: G.Fix) {
   // Quote portate a terra (palina e centro di fase); le coordinate non cambiano.
-  const f = G.toGround(raw, gnss.antenna);
+  const f = G.toGround(raw, raw.solution === 'external' ? (gnss.external.antenna ?? { pole: 0, apc: 0 }) : gnss.antenna);
   gnss.fix = f;
   gnss.fixAt = Date.now();
   if (f.solution === 'invalid' || !Number.isFinite(f.lat)) return onNoSolution(f);
@@ -210,11 +298,11 @@ function onReceiverFix(raw: G.Fix) {
   setState({ gps });
   const chip = $('#gps-chip');
   chip.hidden = false;
-  chip.textContent = `${f.solution.toUpperCase()}${sh != null ? ` ±${G.cm(sh)}` : ''} · ${f.satellites} sat`;
-  chip.className = `chip ${f.solution === 'fix' ? 'good' : f.solution === 'float' || f.solution === 'dgps' ? 'fair' : 'poor'}`;
+  chip.textContent = `${f.solution.toUpperCase()}${sh != null ? ` ±${G.cm(sh)}` : ''}${f.satellites != null ? ` · ${f.satellites} sat` : ''}`;
+  chip.className = `chip ${f.solution === 'fix' ? 'good' : ['float', 'dgps', 'external'].includes(f.solution) ? 'fair' : 'poor'}`;
   updateGpsLayer();
   updateSurveyStatus();
-  recordTrackSample(f.lon, f.lat, f.h_msl, gps.accuracy);
+  recordTrackSample(f.lon, f.lat, receiverElevation(f.h_ell, f.h_msl, f.lon, f.lat), gps.accuracy);
   if (followGps) map.easeTo({ center: onMap(gps.lngLat) });
   if (waitingForGps) jumpToGps();
   // Il ricevitore è appena arrivato durante il disegno: compare «Measure».
@@ -234,7 +322,7 @@ function onNoSolution(f: G.Fix) {
   setState({ gps: null });
   const chip = $('#gps-chip');
   chip.hidden = false;
-  chip.textContent = `RECEIVER: no position · ${f.satellites} sat`;
+  chip.textContent = `RECEIVER: no position${f.satellites != null ? ` · ${f.satellites} sat` : ''}`;
   chip.className = 'chip poor';
   updateGpsLayer();
   updateSurveyStatus();
@@ -391,13 +479,14 @@ function liveFixHtml(): string {
   const f = gnss.fix;
   if (!f || !receiverActive()) return '<p class="muted">No position from the receiver yet.</p>';
   const sh = G.sigmaH(f);
+  const external = f.solution === 'external';
   const rows: [string, string][] = [
-    ['Solution', f.solution.toUpperCase()],
+    ['Solution', external ? "EXTERNAL: the phone does not say if it is fix or float, check it in the receiver's app" : f.solution.toUpperCase()],
     ['σH / σV', `${sh != null ? G.cm(sh) : '—'} / ${f.sigma_alt != null ? G.cm(f.sigma_alt) : '—'}`],
-    ['Satellites · PDOP', `${f.satellites} · ${f.pdop?.toFixed(1) ?? '—'}`],
-    ['Corrections', f.age != null ? `${f.age.toFixed(0)} s old${f.station ? `, station ${f.station}` : ''}` : 'none'],
+    ...(external ? [] : [['Satellites · PDOP', `${f.satellites ?? '—'} · ${f.pdop?.toFixed(1) ?? '—'}`] as [string, string]]),
+    ['Corrections', external ? "through the receiver's own app" : f.age != null ? `${f.age.toFixed(0)} s old${f.station ? `, station ${f.station}` : ''}` : 'none'],
     ['Position', formatCoords(currentCrs(), f.lon, f.lat)],
-    ['Ground height', f.h_ell != null ? `${f.h_ell.toFixed(3)} m ellipsoidal (${G.antennaLabel(gnss.antenna)})` : '—'],
+    ['Ground height', external && !gnss.external.antenna ? 'not known: say where the antenna is' : f.h_ell != null ? `${f.h_ell.toFixed(3)} m ellipsoidal (${G.antennaLabel(antennaInUse())})` : f.h_msl != null ? `${f.h_msl.toFixed(3)} m above sea level, as the phone gives it (${G.antennaLabel(antennaInUse())})` : '—'],
   ];
   return `<dl class="kv">${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`;
 }
@@ -428,9 +517,11 @@ function renderBridgeDevices(done = false) {
 /// Pannello del ricevitore: ponte BLE, ricevitore collegato al ponte, regola di misura.
 export function showReceiver() {
   const sheet = openSheet(`
-    <div class="sheet-head"><div><div class="eyebrow">${esc(gnss.bridge ? `Bridge: ${gnss.bridge}` : 'Not connected')}</div><h2>GNSS receiver</h2></div>
+    <div class="sheet-head"><div><div class="eyebrow">${esc(gnss.bridge ? `Bridge: ${gnss.bridge}` : externalInUse() ? 'External receiver, through the phone' : 'Not connected')}</div><h2>GNSS receiver</h2></div>
       <button class="icon-btn" data-close>${icon('x')}</button></div>
     <div id="gnss-live">${liveFixHtml()}</div>
+    ${externalInUse() && !gnss.external.antenna ? '<button class="btn primary wide" id="gnss-ext-ant" style="margin-bottom:10px">Say where its antenna is</button>' : ''}
+    ${gnss.external.ignored && Date.now() - gnss.external.at < 10_000 ? '<button class="btn wide" id="gnss-ext-use" style="margin-bottom:10px">Use the external receiver the phone is connected to</button>' : ''}
     <button class="btn wide" id="gnss-sky" style="margin-bottom:10px">${icon('locate')} Skyplot, SNR &amp; NMEA Log${gnss.sky.length ? ` · ${gnss.sky.length} sat` : ''}${gnss.recordingNmea ? ' · REC' : ''}</button>
     <div class="field"><label for="gnss-rule">Rule for measured points</label><select id="gnss-rule">${G.RULES.map(
       (r) => `<option value="${r.id}"${r.id === gnss.rule.id ? ' selected' : ''}>${esc(r.label)}</option>`,
@@ -485,14 +576,24 @@ export function showReceiver() {
         <div id="ntrip-live">${ntripHtml()}</div>
       </details>`
     : `<p class="muted">In the browser there is no Bluetooth: use the simulated receiver to try the measuring workflow.</p>
-      <button class="btn primary wide" id="gnss-sim">${gnss.simulated ? 'Stop the simulated receiver' : 'Start a simulated receiver'}</button>`}
-    <details class="settings"><summary>Antenna: ${esc(G.antennaLabel(gnss.antenna))}</summary>
+      <button class="btn primary wide" id="gnss-sim">${gnss.simulated ? 'Stop the simulated receiver' : 'Start a simulated receiver'}</button>
+      ${externalInUse() && receiverInUse() ? '<button class="btn wide danger" id="gnss-disconnect">Stop using it and use the phone GPS</button>' : ''}`}
+    <details class="settings"><summary>Antenna: ${esc(G.antennaLabel(antennaInUse()))}</summary>
       <p class="muted">Heights are brought down to the ground point: pole height to the antenna reference point (ARP), plus the phase centre offset above the ARP from the antenna data sheet.</p>
-      <div class="field"><label for="ant-pole">Pole height (m)</label><input id="ant-pole" inputmode="decimal" value="${gnss.antenna.pole}"></div>
-      <div class="field"><label for="ant-apc">Phase centre above ARP (m)</label><input id="ant-apc" inputmode="decimal" value="${gnss.antenna.apc}"></div>
+      <div class="field"><label for="ant-pole">Pole height (m)</label><input id="ant-pole" inputmode="decimal" value="${antennaInUse().pole}"></div>
+      <div class="field"><label for="ant-apc">Phase centre above ARP (m)</label><input id="ant-apc" inputmode="decimal" value="${antennaInUse().apc}"></div>
     </details>`);
   sheet.querySelector<HTMLElement>('[data-close]')!.onclick = closeSheet;
   $('#gnss-sky', sheet).onclick = showSkyplotSheet;
+  sheet.querySelector<HTMLElement>('#gnss-ext-ant')?.addEventListener('click', async () => {
+    await askExternalAntenna();
+    showReceiver();
+  });
+  sheet.querySelector<HTMLElement>('#gnss-ext-use')?.addEventListener('click', () => {
+    gnss.external = { antenna: null, ignored: false, at: 0 };
+    externalAsked = false;
+    closeSheet();
+  });
   $<HTMLSelectElement>('#gnss-rule', sheet).onchange = (ev) => {
     gnss.rule = G.RULES.find((r) => r.id === (ev.target as HTMLSelectElement).value) ?? G.RULES[1];
     saveGnssSettings();
@@ -502,13 +603,16 @@ export function showReceiver() {
     return Number.isFinite(v) ? v : fallback;
   };
   const readAntenna = () => {
-    const pole = num('#ant-pole', gnss.antenna.pole);
-    const apc = num('#ant-apc', gnss.antenna.apc);
+    const pole = num('#ant-pole', antennaInUse().pole);
+    const apc = num('#ant-apc', antennaInUse().apc);
     if (pole < 0 || pole > 10 || Math.abs(apc) > 0.5) return toast('Check the antenna heights (pole 0–10 m, phase centre within ±0.5 m)', 5000);
-    gnss.antenna = { pole, apc };
-    saveGnssSettings();
+    if (externalInUse()) setExternalAntenna({ pole, apc });
+    else {
+      gnss.antenna = { pole, apc };
+      saveGnssSettings();
+    }
     const sum = sheet.querySelector('#ant-pole')?.closest('details')?.querySelector('summary');
-    if (sum) sum.textContent = `Antenna: ${G.antennaLabel(gnss.antenna)}`;
+    if (sum) sum.textContent = `Antenna: ${G.antennaLabel(antennaInUse())}`;
   };
   sheet.querySelector<HTMLInputElement>('#ant-pole')!.onchange = readAntenna;
   sheet.querySelector<HTMLInputElement>('#ant-apc')!.onchange = readAntenna;
@@ -715,6 +819,7 @@ $('#gps-chip').onclick = showReceiver;
 /// epoche buone e alla fine il punto va nella media.
 export function startMeasure() {
   if (!receiverActive()) return toast('No position from the GNSS receiver');
+  if (antennaMissing()) return;
   gnss.occupation = new G.Occupation(gnss.rule);
   updateMeasureInfo();
 }

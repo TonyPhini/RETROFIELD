@@ -1,5 +1,5 @@
 [default]
-description = "Funzioni native del telefono: esportazione e condivisione file, screenshot, mail, aptica, tasti del volume per misurare, credenziali sicure e registro errori nativi"
+description = "Funzioni native del telefono: esportazione e condivisione file, screenshot, mail, aptica, tasti del volume per misurare, posizioni degli accessori GNSS, credenziali sicure e registro errori nativi"
 permissions = [
     "allow-bytes-part",
     "allow-save-export",
@@ -8,6 +8,7 @@ permissions = [
     "allow-mail",
     "allow-haptic",
     "allow-volume-keys",
+    "allow-accessory-watch",
     "allow-secret-get",
     "allow-secret-set",
     "allow-secret-delete",

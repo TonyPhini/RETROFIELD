@@ -1,12 +1,17 @@
 import * as maplibregl from 'maplibre-gl';
+import { addPluginListener } from '@tauri-apps/api/core';
+import { inApp } from '../api';
+import { logEvent } from '../bugreport';
 import { IS_ANDROID } from '../export';
+import type { PhonePosition } from '../external';
+import { invoke } from '../invoke';
 
 import { $ } from './dom';
-import { jumpToGps } from './form';
+import { elevationFromGps, jumpToGps } from './form';
 import { onMap } from './localization';
 import { map } from './map';
 import { updateSurveyStatus } from './profile';
-import { gnss, receiverActive, receiverInUse, updateMeasureInfo } from './receiver';
+import { gnss, receiverActive, receiverInUse, takeExternal, updateMeasureInfo } from './receiver';
 import { toast } from './sheet';
 import { updateStake } from './stake';
 import { followGps, gps, gpsFresh, mode, setState, waitingForGps } from './state';
@@ -47,6 +52,25 @@ export let phonePosition: [number, number] | null = null;
 
 let approximateWarned = false;
 
+let watchingAccessory = false;
+/// Su iPhone un ricevitore certificato Apple (MFi) prende il posto del GPS interno, e la pagina non
+/// lo vede: il lato nativo manda a parte le posizioni che iOS attribuisce a un accessorio. Si
+/// comincia dopo la prima posizione, quando il permesso c'è già.
+function watchAccessory() {
+  if (watchingAccessory || !inApp || IS_ANDROID) return;
+  watchingAccessory = true;
+  addPluginListener<PhonePosition>('device', 'accessory-position', (p) => {
+    if (Date.now() - p.timestamp > 10000) return;
+    phonePosition = [p.lon, p.lat];
+    takeExternal(p, true);
+  })
+    .then(() => invoke('plugin:device|accessory_watch'))
+    .catch((e) => {
+      watchingAccessory = false;
+      logEvent('error', `accessory_watch: ${e}`);
+    });
+}
+
 /// Avvia (o, con `restart`, riavvia) la lettura del GPS del telefono.
 export function startGps(restart = false) {
   if (watchId != null && !restart) return;
@@ -57,10 +81,13 @@ export function startGps(restart = false) {
       // Posizioni rimaste in memoria da prima (per esempio da casa): non servono.
       if (Date.now() - pos.timestamp > 10000) return;
       phonePosition = [pos.coords.longitude, pos.coords.latitude];
+      watchAccessory();
+      const c = pos.coords;
+      if (takeExternal({ lat: c.latitude, lon: c.longitude, accuracy: c.accuracy, altitude: c.altitude, altitudeAccuracy: c.altitudeAccuracy, timestamp: pos.timestamp }, false)) return;
       if (receiverActive()) return;
       // Il ricevitore esterno ha la precedenza anche quando tace: il telefono completa la traccia
       // (ogni suo punto ha la precisione scritta), ma non diventa la posizione con cui si misura.
-      if (receiverInUse()) return recordTrackSample(pos.coords.longitude, pos.coords.latitude, pos.coords.altitude, pos.coords.accuracy);
+      if (receiverInUse()) return recordTrackSample(c.longitude, c.latitude, elevationFromGps(c.altitude, c.longitude, c.latitude), c.accuracy);
       const gps = { lngLat: [pos.coords.longitude, pos.coords.latitude] as [number, number], accuracy: pos.coords.accuracy, altitude: pos.coords.altitude, at: Date.now(), fix: null };
       setState({ gps });
       if (pos.coords.accuracy > 1000 && !approximateWarned) {
@@ -78,7 +105,7 @@ export function startGps(restart = false) {
       chip.className = `chip ${gps.accuracy <= 5 ? 'good' : gps.accuracy <= 20 ? 'fair' : 'poor'}`;
       updateGpsLayer();
       updateSurveyStatus();
-      recordTrackSample(gps.lngLat[0], gps.lngLat[1], gps.altitude, gps.accuracy);
+      recordTrackSample(gps.lngLat[0], gps.lngLat[1], elevationFromGps(gps.altitude, ...gps.lngLat), gps.accuracy);
       if (followGps) map.easeTo({ center: onMap(gps.lngLat) });
       if (waitingForGps) jumpToGps();
     },

@@ -91,6 +91,7 @@ GPS — offline — and sync the edits back to the office. Built for RustGIS and
 | Field GIS tools: quick map ruler (distance/bearing/area), vertex snapping & vertex-by-vertex editing, multi-photo gallery + 1-bit photo sketch editor, WMS overlays (Catasto, Geoportale, custom), global search | ✅ |
 | Advanced topography: COGO (inverse, polar, intersection, station/offset, typed-coordinate stakeout), GNSS quality report (RMSE on repeated points), Shapefile `.zip` export/import (names, codes, elevations, coordinate system from the `.prj`), the app's own CSV read back, LandXML & Leica GSI import | ✅ |
 | Android native Bluetooth Classic (SPP / RFCOMM), for receivers that send NMEA by themselves (GGA and GST) | 🟡 built, never tried on a real receiver; Leica and GeoMax may need NMEA output turned on with their own software first |
+| Receivers that reach the app through the phone's own location (Apple-certified accessories such as Bad Elf or Emlid Reach RX, Android mock location): antenna height asked, declared precision kept, saved as `external` | 🟡 tried only with simulated positions; the phone does not say if the solution is fix or float |
 | Local offline tile archives (PMTiles v3 & native SQLite MBTiles) + `retrofield-server` 1-bit web dashboard (`/dashboard`) | ✅ |
 | RustGIS desktop plugin | ⏳ |
 

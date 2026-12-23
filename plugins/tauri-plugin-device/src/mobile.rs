@@ -53,6 +53,16 @@ impl<R: Runtime> Device<R> {
             .map_err(Into::into)
     }
 
+    pub fn accessory_watch(&self) -> crate::Result<()> {
+        #[cfg(target_os = "ios")]
+        return self
+            .0
+            .run_mobile_plugin("accessoryWatch", ())
+            .map_err(Into::into);
+        #[cfg(not(target_os = "ios"))]
+        Ok(())
+    }
+
     pub fn secret_get(&self, request: SecretRequest) -> crate::Result<Secret> {
         self.0
             .run_mobile_plugin("secretGet", request)

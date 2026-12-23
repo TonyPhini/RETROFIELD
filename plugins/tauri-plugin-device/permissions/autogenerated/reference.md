@@ -1,6 +1,6 @@
 ## Default Permission
 
-Funzioni native del telefono: esportazione e condivisione file, screenshot, mail, aptica, tasti del volume per misurare, credenziali sicure e registro errori nativi
+Funzioni native del telefono: esportazione e condivisione file, screenshot, mail, aptica, tasti del volume per misurare, posizioni degli accessori GNSS, credenziali sicure e registro errori nativi
 
 #### This default permission set includes the following:
 
@@ -11,6 +11,7 @@ Funzioni native del telefono: esportazione e condivisione file, screenshot, mail
 - `allow-mail`
 - `allow-haptic`
 - `allow-volume-keys`
+- `allow-accessory-watch`
 - `allow-secret-get`
 - `allow-secret-set`
 - `allow-secret-delete`
@@ -31,6 +32,32 @@ Funzioni native del telefono: esportazione e condivisione file, screenshot, mail
 <th>Description</th>
 </tr>
 
+
+<tr>
+<td>
+
+`device:allow-accessory-watch`
+
+</td>
+<td>
+
+Enables the accessory_watch command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`device:deny-accessory-watch`
+
+</td>
+<td>
+
+Denies the accessory_watch command without any pre-configured scope.
+
+</td>
+</tr>
 
 <tr>
 <td>

@@ -6,10 +6,10 @@ import { applyLocalization } from '../topo';
 import { currentCrs } from './coords';
 import { showCrsConverter } from './crs_converter';
 import { $, esc, icon } from './dom';
-import { elevationFromGps } from './form';
+import { gpsElevation } from './form';
 import { layerByName } from './links';
 import { siteLocalization } from './localization';
-import { receiverElevation, receiverInUse } from './receiver';
+import { receiverInUse } from './receiver';
 import { current, gps, gpsFresh } from './state';
 
 // --- profilo di lavoro (Survey, Archaeology, Geology): ordine di modelli e layer --------
@@ -57,7 +57,7 @@ export function updateSurveyStatus() {
   }
   const rx = gps.fix;
   const [lon, lat] = gps.lngLat;
-  let h = rx ? receiverElevation(rx.h_ell, rx.h_msl, lon, lat) : elevationFromGps(gps.altitude, lon, lat);
+  let h = gpsElevation(gps);
   let e: number | null = null, n: number | null = null;
   const L = current ? siteLocalization() : null;
   if (code != null && !crsSystem(code)?.geographic) {
@@ -69,7 +69,7 @@ export function updateSurveyStatus() {
     }
   }
   const sol = rx ? rx.solution.toUpperCase() : 'GPS';
-  const cls = rx ? (rx.solution === 'fix' ? 'good' : rx.solution === 'float' || rx.solution === 'dgps' ? 'fair' : 'poor') : gps.accuracy <= 5 ? 'fair' : 'poor';
+  const cls = rx ? (rx.solution === 'fix' ? 'good' : ['float', 'dgps', 'external'].includes(rx.solution) ? 'fair' : 'poor') : gps.accuracy <= 5 ? 'fair' : 'poor';
   const sh = rx ? G.sigmaH(rx) : gps.accuracy;
   const fmt = (v: number | null, d = 3) => (v == null ? '—' : v.toLocaleString('en-GB', { minimumFractionDigits: d, maximumFractionDigits: d }));
   const coords = e != null && n != null
@@ -78,7 +78,7 @@ export function updateSurveyStatus() {
   const bits = [
     sh != null ? `σH ${G.cm(sh)}` : '',
     rx?.sigma_alt != null ? `σV ${G.cm(rx.sigma_alt)}` : '',
-    rx ? `${rx.satellites} sat` : '',
+    rx?.satellites != null ? `${rx.satellites} sat` : '',
     rx?.pdop != null ? `PDOP ${rx.pdop.toFixed(1)}` : '',
     rx?.age != null ? `age ${rx.age.toFixed(0)} s` : '',
     L ? 'LOC' : '',

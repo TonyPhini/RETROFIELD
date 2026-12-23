@@ -29,7 +29,7 @@ ceramici in ricognizione).
 
   | campo | contenuto |
   |---|---|
-  | `gnss_sol` | soluzione: fix, float, dgps, single; `phone` = GPS del telefono; `offset` = ricavato da distanza e azimut (o due distanze), senza σ |
+  | `gnss_sol` | soluzione: fix, float, dgps, single; `phone` = GPS del telefono; `external` = ricevitore esterno visto attraverso il telefono (§3), fix o float non noto; `offset` = ricavato da distanza e azimut (o due distanze), senza σ |
   | `gnss_sh`, `gnss_sv` | σ orizzontale e verticale in metri (da NMEA GST) |
   | `gnss_sat`, `gnss_pdop` | satelliti usati, PDOP |
   | `gnss_ep` | epoche mediate nello stazionamento |
@@ -117,15 +117,28 @@ su un ricevitore vero):
 |---|---|---|---|
 | Rete Wi-Fi (TCP) | iPhone e Android | Emlid Reach RS2, RS2+, RS3 | in Emlid Flow: *Position Streaming*, *TCP server*, formato NMEA, porta di serie 9001; le correzioni le prende il ricevitore, non il client NTRIP dell'app |
 | BLE, Nordic UART | iPhone e Android | ponte ESP32, SparkFun RTK; altri da controllare modello per modello | le correzioni passano dall'app |
-| Posizione di iOS (accessori MFi) | iPhone | Bad Elf, Emlid Reach RX con marchio MFi (ultime quattro cifre del numero di serie oltre 2414) | iOS non dice se è fix o float; **per ora da non usare per il rilievo**, vedi sotto |
+| Posizione di iOS (accessori MFi) | iPhone | Bad Elf, Emlid Reach RX con marchio MFi (ultime quattro cifre del numero di serie oltre 2414) | iOS non dice se è fix o float; le correzioni passano dal programma del ricevitore; vedi sotto |
 | Bluetooth classico (SPP) | Android | chi manda NMEA da solo; Leica GS e GeoMax Zenith solo se l'uscita NMEA è accesa col loro programma, e non è garantito | le correzioni passano dall'app |
 
 Fonti: documentazione di Emlid (porta 9001, Reach RX MFi) e libreria BLE usata da SparkFun, lette il
 23 dicembre 2026; il resto è esperienza riferita da chi ha provato i ricevitori con un'altra app.
 
-**Accessori MFi: difetto aperto.** La posizione arriva all'app come se fosse il GPS del telefono. Quindi
-il punto è salvato come `phone`, la precisione è arrotondata al decimetro (1,4 cm diventano 0) e
-**l'altezza della palina non viene tolta**: con l'antenna a 2 m la quota è 2 m troppo alta, senza avviso.
+**Ricevitori visti attraverso il telefono** (accessori MFi su iPhone, posizione fittizia su Android;
+`src/external.ts`, corretto il 23 dicembre 2026: prima il punto passava per GPS del telefono, senza
+togliere la palina e con 1,4 cm scritti come 0). Provato solo con posizioni simulate:
+- l'app li riconosce perché iOS dice che la posizione viene da un accessorio, oppure perché dichiara
+  meno di 1 m, che un telefono da solo non raggiunge;
+- chiede una volta, a ogni collegamento, se le quote sono dell'antenna (e la sua altezza) o già del
+  terreno. **Senza risposta non misura.** L'altezza non resta per gli altri ricevitori;
+- il punto è salvato con `gnss_sol` = `external`, σ al millimetro, altezza dell'antenna e ora;
+- con la regola *Frammenti* conta la σ (≤ 10 cm); con *Rilievo di dettaglio* è rifiutato, perché
+  serve il fix e il telefono non lo dice. Il PDOP non c'è e non si controlla;
+- se il ricevitore si stacca, il GPS del telefono non lo sostituisce da solo;
+- anche un'auto con CarPlay può essere un accessorio: si risponde che non è un ricevitore da rilievo.
+
+*Da verificare su un ricevitore vero*: se la precisione che dà iOS è quella del ricevitore, e a che
+geoide si riferisce la quota sul mare. La quota ellissoidica si usa solo se torna con EGM2008 entro 3 m.
+
 Il Reach RX MFi può dare anche l'NMEA completo, con lo stato fix, attraverso *External Accessory* di
 Apple (protocollo `com.emlid.nmea`): serve codice nativo e, per pubblicare l'app, l'autorizzazione di Emlid.
 

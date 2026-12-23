@@ -36,6 +36,10 @@ impl<R: Runtime> Device<R> {
         Ok(())
     }
 
+    pub fn accessory_watch(&self) -> crate::Result<()> {
+        Ok(())
+    }
+
     pub fn secret_get(&self, _request: SecretRequest) -> crate::Result<Secret> {
         Err(crate::Error::Unsupported)
     }

@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-accessory-watch"
+description = "Enables the accessory_watch command without any pre-configured scope."
+commands.allow = ["accessory_watch"]
+
+[[permission]]
+identifier = "deny-accessory-watch"
+description = "Denies the accessory_watch command without any pre-configured scope."
+commands.deny = ["accessory_watch"]

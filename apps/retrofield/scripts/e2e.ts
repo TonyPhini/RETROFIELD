@@ -1329,6 +1329,147 @@ await step('disconnecting the receiver gives the measure back to the phone GPS',
   await click('#d-cancel', 300);
 });
 
+await step('external receiver through the phone (Apple accessory): antenna asked, pole taken off, real precision', async () => {
+  // La posizione arriva come quella del GPS del telefono, ma è di un'antenna in cima alla palina.
+  const cdp = await p.createCDPSession();
+  const site = await ev(async () => {
+    const load = (u: string) => import(u);
+    const near = (await load('/src/ui/state.ts')).activeMap().layers.find((l: any) => l.name === 'Survey points').dataset.features[4].geometry.Point;
+    const [lat, lon] = [near.y + 0.00002, near.x + 0.00002];
+    (window as any).__rx = { lat, lon };
+    return { lat, lon, n: (await load('/src/geodesy.ts')).geoidUndulation(lon, lat) as number };
+  });
+  const feed = { on: true, accuracy: 0.014, altitude: 300, altitudeAccuracy: 0.021, north: 0 };
+  let k = 0;
+  const timer = setInterval(() => {
+    if (!feed.on) return;
+    void cdp.send('Emulation.setGeolocationOverride', { latitude: site.lat + feed.north / 111132 + (k++ % 2) * 1e-9, longitude: site.lon, accuracy: feed.accuracy, altitude: feed.altitude, altitudeAccuracy: feed.altitudeAccuracy } as any).catch(() => undefined);
+  }, 300);
+  /// Quota sul mare attesa, nel sistema del progetto (localizzazione compresa).
+  const expected = (hEll: number) => ev(async (lon: number, lat: number, h: number) => (await import('/src/ui/localization.ts' as string)).localizeMeasured(lon, lat, h)[2] as number, site.lon, site.lat, hEll - site.n);
+  const dialog = () => text('.dialog-scrim');
+  /// «To GPS» + «Here», e l'avviso che ne esce. Chrome dà un errore finto a ogni posizione simulata,
+  /// e il suo avviso coprirebbe l'altro: il flusso si ferma un momento.
+  const refusal = async () => {
+    await sleep(800);
+    feed.on = false;
+    await sleep(300);
+    await click('#d-gps', 300);
+    await click('#d-add', 600);
+    feed.on = true;
+    return toast();
+  };
+  try {
+    await click('#btn-layers');
+    await click('#btn-receiver', 400);
+    await setValue('#gnss-rule', 'finds');
+    await closeAll();
+    await click('#btn-gps', 900);
+    check(/external receiver \(±1\.4 cm\)/.test(await dialog()), `no question about the antenna: ${await dialog()}`);
+    await click('.dialog-scrim [data-cancel]', 500);
+    check(/^EXTERNAL ±1\.4 cm$/.test(await text('#gps-chip')), `chip: ${await text('#gps-chip')}`);
+
+    // Senza sapere dov'è l'antenna non si salva niente: si chiede di nuovo.
+    await click('#btn-add', 800);
+    const n0 = (await lastPoint('Survey points')).n;
+    await click('#d-gps', 400);
+    await click('#d-add', 500);
+    check((await lastPoint('Survey points')).n === n0 && /antenna or of the ground/.test(await dialog()), 'a point was saved without knowing the antenna');
+    await click('[data-choice="pole"]', 300);
+    await setValue('#dlg-input', '1,8', 'input');
+    await click('.dialog [data-ok]', 600);
+
+    // Il mirino era già sulla posizione: vale con l'antenna appena detta.
+    await click('#d-add', 900);
+    const q = await lastPoint('Survey points');
+    check(q.n === n0 + 1 && q.a.gnss_sol === 'external' && q.a.gnss_sh === 0.014 && q.a.gnss_sv === 0.021 && q.a.gnss_sat === null, `quality: ${JSON.stringify(q.a)}`);
+    check(q.a.h_ell === 298.2 && /pole 1\.800/.test(q.a.gnss_ant) && Math.abs(q.a.elevation - (await expected(298.2))) < 0.0015, `the pole is not taken off: ${q.a.elevation}, h_ell ${q.a.h_ell}, expected ${await expected(298.2)}`);
+    check(Math.abs(Date.parse(q.a.time_utc) - Date.now()) < 10_000, `time ${q.a.time_utc}`);
+    // «Measure» passa dalla media come con un ricevitore.
+    await click('#d-measure', 1200);
+    const m = await lastPoint('Survey points');
+    check(m.n === n0 + 2 && m.a.gnss_sol === 'external' && m.a.h_ell === 298.2, `measure: ${JSON.stringify(m.a)}`);
+    // L'antenna del ricevitore esterno non diventa quella degli altri ricevitori.
+    check(await ev(() => JSON.parse(localStorage.getItem('retrofield.gnss')!).antenna.pole !== 1.8), 'the antenna height was remembered for the other receivers');
+
+    // Precisione persa: la regola la rifiuta. Regola che vuole il fix: non si può sapere, si rifiuta.
+    feed.accuracy = 0.45;
+    const poor = await refusal();
+    check(/Not saved: σH 45\.0 cm/.test(poor) && (await lastPoint('Survey points')).n === n0 + 2, `45 cm: ${poor}`);
+    feed.accuracy = 0.014;
+    await click('#d-cancel', 300);
+    await click('#btn-layers');
+    await click('#btn-receiver', 400);
+    check(/EXTERNAL: the phone does not say/.test(await text('#gnss-live')), `panel: ${await text('#gnss-live')}`);
+    await setValue('#gnss-rule', 'detail');
+    await closeAll();
+    await click('#btn-add', 800);
+    const unknown = await refusal();
+    check(/does not say if the solution is fix/.test(unknown) && (await lastPoint('Survey points')).n === n0 + 2, `detail: ${unknown}`);
+    await click('#d-cancel', 300);
+
+    // Nella traccia va la quota a terra.
+    await click('#btn-layers');
+    await click('#btn-tracks', 400);
+    await click('#tr-start', 400);
+    for (let i = 0; i < 4; i++) {
+      feed.north += 3;
+      await sleep(700);
+    }
+    const eles = await ev(async () => ((await import('/src/ui/tracks.ts' as string)).savedTracksForGeotag() as any[]).find((t) => /live/.test(t.name))?.points.map((x: any) => x.ele) ?? []);
+    await ev(async () => (await import('/src/ui/tracks.ts' as string)).stopTrackTools(true));
+    check(eles.length >= 2 && eles.every((h: number) => Math.abs(h - (298.2 - site.n)) < 0.0015), `track elevations ${eles.join(', ')}, expected ${298.2 - site.n}`);
+    await closeAll();
+
+    // Staccato il ricevitore, il GPS del telefono non ne prende il posto da solo.
+    feed.accuracy = 4;
+    await sleep(6500);
+    check(/^RECEIVER: no position/.test(await text('#gps-chip')), `after unplugging: ${await text('#gps-chip')}`);
+    await click('#btn-layers');
+    await click('#btn-receiver', 400);
+    await click('#gnss-disconnect', 900);
+    await closeAll();
+    await sleep(500);
+    check(/^GPS ±4\.0 m/.test(await text('#gps-chip')), `released: ${await text('#gps-chip')}`);
+    feed.on = false;
+
+    // Come lo manda iOS: lo dice l'accessorio, anche a 3 m; le quote sono due e devono tornare fra loro.
+    const send = (x: object) => ev(async (x: any, lon: number, lat: number) => {
+      const R = await import('/src/ui/receiver.ts' as string);
+      const used = R.takeExternal({ lat, lon, accuracy: 0.02, altitude: 251.08, altitudeAccuracy: 0.03, ellipsoidal: null, timestamp: Date.now(), ...x }, true);
+      return { used, h: R.gnss.fix && [R.gnss.fix.h_ell, R.gnss.fix.h_msl] };
+    }, x, site.lon, site.lat);
+    check((await send({ accuracy: 3 })).used, 'the accessory at 3 m was taken for the phone');
+    await sleep(300);
+    await click('[data-choice="ground"]', 300);
+    const both = await send({ altitude: 300 - site.n, ellipsoidal: 300 });
+    check(both.used && both.h![0] === 300, `iOS heights: ${JSON.stringify(both)}`);
+    await sleep(20);
+    check((await send({ altitude: 300 - site.n, ellipsoidal: 0 })).h![0] === null, 'an ellipsoidal height that does not agree with the geoid was used');
+    // Un'auto (CarPlay) non è un ricevitore da rilievo: si dice una volta e resta il GPS di prima.
+    await click('#btn-layers');
+    await click('#btn-receiver', 400);
+    await click('#gnss-disconnect', 500);
+    await closeAll();
+    await send({ accuracy: 5 });
+    await sleep(300);
+    await click('[data-choice="no"]', 300);
+    check(!(await send({ accuracy: 5 })).used, 'the car is still taken for a receiver');
+    // Con un ricevitore collegato all'app l'accessorio non conta.
+    check(!(await ev(async () => {
+      const R = await import('/src/ui/receiver.ts' as string);
+      R.gnss.external.ignored = false;
+      R.gnss.bridge = 'test';
+      const used = R.takeExternal({ lat: 42, lon: 11, accuracy: 0.02, altitude: null, altitudeAccuracy: null, timestamp: Date.now() }, true);
+      R.gnss.bridge = '';
+      return used;
+    })), 'the accessory took the place of the connected receiver');
+  } finally {
+    clearInterval(timer);
+    await cdp.detach();
+  }
+});
+
 await browser.close();
 stopAll();
 console.log(failed ? `\n${failed} step(s) failed (screenshots in ${tmp})` : '\nall steps passed');

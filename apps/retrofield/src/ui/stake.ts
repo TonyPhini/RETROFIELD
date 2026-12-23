@@ -11,7 +11,7 @@ import { refreshLayer, renderProject } from './layers';
 import { layerByName } from './links';
 import { localizeMeasured } from './localization';
 import { map } from './map';
-import { gnss, phoneQuality, receiverActive, receiverElevation, receiverInUse, RECEIVER_SILENT, updateMeasureInfo } from './receiver';
+import { antennaMissing, gnss, phoneQuality, receiverActive, receiverElevation, receiverInUse, RECEIVER_SILENT, updateMeasureInfo } from './receiver';
 import { closeSheet, toast } from './sheet';
 import { activeMap, findLayer, gps, gpsFresh, mode, setState } from './state';
 import { attrOf, mm, newAttrs, planar, setAttr } from './survey';
@@ -392,6 +392,7 @@ export function updateStake() {
 function storeStake() {
   if (receiverInUse()) {
     if (!receiverActive()) return toast(RECEIVER_SILENT, 6000);
+    if (antennaMissing()) return;
     gnss.occupation = new G.Occupation(gnss.rule);
     return updateMeasureInfo();
   }

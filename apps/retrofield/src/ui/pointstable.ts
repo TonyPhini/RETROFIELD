@@ -82,7 +82,7 @@ function matches(r: Row, q: string, chip: string) {
 const fmt = (v: number | null, d = 3) => (v == null ? '' : v.toFixed(d));
 const quality = (r: Row) => {
   if (!r.sol) return '';
-  const cls = r.sol === 'fix' ? 'good' : r.sol === 'float' || r.sol === 'dgps' ? 'fair' : 'poor';
+  const cls = r.sol === 'fix' ? 'good' : ['float', 'dgps', 'external'].includes(r.sol) ? 'fair' : 'poor';
   return `<span class="q ${cls}">${esc(r.sol.toUpperCase())}${r.sh != null ? ` ${(r.sh * 100).toFixed(1)}` : ''}</span>`;
 };
 

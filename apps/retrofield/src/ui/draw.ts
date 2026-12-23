@@ -8,7 +8,7 @@ import { formatCode, metresPerDegree, type Ctrl } from '../topo';
 
 import { showGoToCoordinates, updateDrawCoords } from './coords';
 import { $, esc, icon } from './dom';
-import { elevationFromGps, jumpToGps, openForm, persist } from './form';
+import { gpsElevation, jumpToGps, openForm, persist } from './form';
 import { startGps } from './gps';
 import { refreshLayer } from './layers';
 import { layerByName } from './links';
@@ -16,7 +16,7 @@ import { localizeMeasured, onMap } from './localization';
 import { map } from './map';
 import { allowCompass, declination, magneticHeading, setDeclination } from './compass';
 import { profile } from './profile';
-import { fixQuality, gnss, phoneQuality, receiverActive, receiverElevation, receiverInUse, RECEIVER_SILENT, startMeasure, updateCoordAttrs } from './receiver';
+import { antennaMissing, fixQuality, gnss, phoneQuality, receiverActive, receiverInUse, RECEIVER_SILENT, startMeasure, updateCoordAttrs } from './receiver';
 import { closeSheet, openSheet, toast } from './sheet';
 import { updateStake } from './stake';
 import {
@@ -306,13 +306,13 @@ export function renderDrawbar() {
     const c = map.getCenter();
     const snap = gpsSnap && Math.abs(gpsSnap.centre[0] - c.lng) < 1e-7 && Math.abs(gpsSnap.centre[1] - c.lat) < 1e-7 ? gpsSnap : null;
     if (snap) {
+      if (snap.fix && antennaMissing()) return;
       // Mirino esattamente sulla posizione GPS: è un punto misurato. Col ricevitore vale la
       // stessa regola di «Measure», con la localizzazione attiva va nel sistema dei punti noti.
       const why = snap.fix && G.oneEpochProblem(gnss.rule, snap.fix);
       if (why) return toast(`Not saved: ${why}. Use Measure, or change the rule in Layers → GNSS receiver`, 7000);
       const [x, y] = snap.lngLat;
-      const measured = snap.fix ? receiverElevation(snap.fix.h_ell, snap.fix.h_msl, x, y) : elevationFromGps(snap.altitude, x, y);
-      const [lon, lat, h] = localizeMeasured(x, y, measured);
+      const [lon, lat, h] = localizeMeasured(x, y, gpsElevation(snap));
       mode.vertices.push([lon, lat]);
       if (kind === 'Point') setState({ pendingElevation: h, pendingQuality: snap.fix ? fixQuality(snap.fix) : phoneQuality(snap.accuracy) });
     } else mode.vertices.push(findSnapVertex(c) ?? [c.lng, c.lat]);
@@ -416,14 +416,12 @@ function showOffsetCapture() {
   const P = planar();
   // La stazione: la posizione di adesso (con la sua epoca e la sua qualità) o il mirino.
   const station = gpsFresh() ? gps : null;
+  if (station?.fix && antennaMissing()) return;
   const why = station?.fix ? G.problems(gnss.rule, station.fix)[0] : null;
   if (why) return toast(`The station position does not meet the rule: ${why}`, 6000);
   // La stazione va subito nel sistema del progetto: i punti noti da cui si trilatera ci sono già.
   const [baseLon, baseLat, baseH] = station
-    ? localizeMeasured(
-        ...station.lngLat,
-        station.fix ? receiverElevation(station.fix.h_ell, station.fix.h_msl, ...station.lngLat) : elevationFromGps(station.altitude, ...station.lngLat),
-      )
+    ? localizeMeasured(...station.lngLat, gpsElevation(station))
     : [map.getCenter().lng, map.getCenter().lat, null];
   const basePlanar = P.to(baseLon, baseLat);
   const origin: Point3 = { e: basePlanar[0], n: basePlanar[1], h: baseH };

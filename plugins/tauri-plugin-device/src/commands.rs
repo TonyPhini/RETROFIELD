@@ -221,6 +221,13 @@ pub(crate) async fn volume_keys<R: Runtime>(app: AppHandle<R>, enabled: bool) ->
     app.device().volume_keys(VolumeKeysRequest { enabled })
 }
 
+/// Ricevitori GNSS certificati Apple: su iOS le loro posizioni arrivano con l'evento
+/// «accessory-position». Altrove non fa niente.
+#[command]
+pub(crate) async fn accessory_watch<R: Runtime>(app: AppHandle<R>) -> Result<()> {
+    app.device().accessory_watch()
+}
+
 fn check_key(key: &str) -> Result<()> {
     if key.is_empty() || key.len() > 200 {
         return Err(crate::Error::BadRequest("bad secret key".into()));
