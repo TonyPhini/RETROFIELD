@@ -45,6 +45,8 @@ export interface CodedPoint<T = unknown> {
   code: string;
   line: string;
   ctrl: Ctrl;
+  /// Chi l'ha misurato: due rilevatori che partono tutti e due da «MU 1» fanno due muri.
+  by?: string;
   xy: [number, number];
   ref?: T;
 }
@@ -58,7 +60,8 @@ export interface Linework {
 }
 
 /// Le linee dai punti codificati. I codici «point» (o sconosciuti e senza numero di linea)
-/// restano punti; per gli altri si uniscono i punti con stesso codice e stesso numero di linea.
+/// restano punti; per gli altri si uniscono i punti con stesso codice, stesso numero di linea e
+/// stesso rilevatore.
 export function buildLinework<T>(points: CodedPoint<T>[], kinds: Map<string, CodeKind>): Linework[] {
   const kindOf = (p: CodedPoint<T>): CodeKind => kinds.get(p.code) ?? (p.line || p.ctrl ? 'line' : 'point');
   const open = new Map<string, Linework & { area: boolean }>();
@@ -77,7 +80,7 @@ export function buildLinework<T>(points: CodedPoint<T>[], kinds: Map<string, Cod
   for (const p of sorted) {
     const kind = kindOf(p);
     if (kind === 'point' || !p.code) continue;
-    const key = `${p.code}\u0000${p.line}`;
+    const key = `${p.code}\u0000${p.line}\u0000${p.by ?? ''}`;
     if (p.ctrl === 'B') finish(key, kind === 'area');
     let l = open.get(key);
     if (!l) {

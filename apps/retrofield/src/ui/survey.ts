@@ -1,5 +1,5 @@
 import { attrToJs, formToAttr, fromVertices, nextFeatureId, type Attr, type Layer } from '../rgis';
-import { addLayer as addProjectLayer, LINE_CTRL, TOPO, TOPO_LAYERS } from '../newproject';
+import { addLayer as addProjectLayer, AUTO_AUTHOR_FIELD, LINE_CTRL, TOPO, TOPO_LAYERS } from '../newproject';
 import { crsSystem, fromWgs84, toWgs84 } from '../geodesy';
 import {
   buildLinework,
@@ -131,9 +131,32 @@ function maxLine(code: string): number {
 
 /// Ricostruisce il layer «Linework» dai punti codificati (è un layer derivato: si rifà tutto).
 export function updateLinework() {
+  const lw = layerByName(TOPO.linework);
+  const features = lineworkFeatures();
+  if (!lw || !features) return;
+  lw.dataset.features = features;
+  refreshLayer(lw);
+}
+
+/// Rifà le linee dopo una sincronizzazione. Vero se sono cambiate: se sono le stesse restano
+/// com'erano, con i loro numeri, e non c'è niente da inviare.
+export function redrawLinework(): boolean {
+  const lw = layerByName(TOPO.linework);
+  const features = lineworkFeatures();
+  if (!lw || !features) return false;
+  // La lunghezza, in un progetto senza sistema metrico, dipende un po' da dov'è la mappa.
+  const skip = lw.dataset.fields.findIndex((f) => f.name === 'length_m');
+  const same = (list: Layer['dataset']['features']) =>
+    list.map((f) => JSON.stringify([f.geometry, f.attrs.filter((_, i) => i !== skip)])).sort().join('\n');
+  if (same(features) === same(lw.dataset.features)) return false;
+  lw.dataset.features = features;
+  return true;
+}
+
+function lineworkFeatures(): Layer['dataset']['features'] | null {
   const pts = layerByName(TOPO.points);
   const lw = layerByName(TOPO.linework);
-  if (!pts || !lw) return;
+  if (!pts || !lw) return null;
   const kinds = new Map(codeLibrary().map((c) => [c.code, c.kind]));
   const coded: CodedPoint[] = [];
   for (const f of pts.dataset.features) {
@@ -146,11 +169,12 @@ export function updateLinework() {
       code: parsed?.code ?? '',
       line: String(attrOf(pts, f, 'line') ?? parsed?.line ?? ''),
       ctrl: (String(attrOf(pts, f, 'ctrl') ?? '').toUpperCase() as Ctrl) || parsed?.ctrl || '',
+      by: String(attrOf(pts, f, AUTO_AUTHOR_FIELD) ?? ''),
       xy: [p.x, p.y],
     });
   }
   const P = planar();
-  lw.dataset.features = buildLinework(coded, kinds).map((l, i) => {
+  return buildLinework(coded, kinds).map((l, i) => {
     const attrs: Attr[] = lw.dataset.fields.map(() => 'Null');
     setAttr(lw, attrs, 'code', l.code);
     setAttr(lw, attrs, 'line', l.line);
@@ -159,7 +183,6 @@ export function updateLinework() {
     setAttr(lw, attrs, 'length_m', mm(polylineLength(l.coords.map(([x, y]) => P.to(x, y)))));
     return { id: i + 1, geometry: fromVertices('Polyline', l.coords), attrs };
   });
-  refreshLayer(lw);
 }
 
 /// Punto del rilievo salvato senza scheda: nome successivo, codice in uso, coordinate, quota e

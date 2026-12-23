@@ -59,6 +59,11 @@ const pts = [
 const lines = buildLinework(pts, kinds);
 const show = lines.map((l) => `${l.code}${l.line}:${l.names.join('-')}${l.closed ? '*' : ''}`);
 assert.deepEqual(show.sort(), ['ED1:4-6-9*', 'MU1:1-3-7', 'MU2:11-12', 'MU2:5-10'].sort());
+// Due rilevatori, tutti e due con «MU 1»: due muri, non uno che attraversa il sito.
+const wall = (by: string, from: number, x: number) => [0, 5, 10].map((y, i) => ({ ...pt('MU', '1', '', x, y), order: from + i, name: `${by[0]}${i + 1}`, by }));
+const walls = buildLinework([...wall('Anna', 101, 0), ...wall('Bruno', 104, 60), { ...pt('MU', '1', '', 0, 15), order: 107, name: 'A4', by: 'Anna' }], kinds);
+assert.deepEqual(walls.map((l) => l.names.join('-')).sort(), ['A1-A2-A3-A4', 'B1-B2-B3']);
+
 const ed = lines.find((l) => l.code === 'ED')!;
 assert.deepEqual(ed.coords[0], ed.coords[ed.coords.length - 1]);
 
