@@ -13,7 +13,7 @@ ceramici in ricognizione).
 - **Coordinate salvate in gradi** (come fa RustGIS), nel **datum in cui sono state misurate**,
   dichiarato. In Italia le reti RTK danno **RDN2008 = ETRF2000 all'epoca 2008.0**: si salva
   così, non lo si spaccia per WGS84. Oggi WGS84 (ITRF corrente) ed ETRF2000 differiscono di
-  circa 0,6–0,7 m: irrilevante sull'ortofoto, decisivo nel rilievo.
+  circa 1 m in pianta (0,8 a est, 0,6 a nord, e quasi 3 cm in più ogni anno): irrilevante sull'ortofoto, decisivo nel rilievo.
 - **Quote ellissoidiche sempre salvate**; quella ortometrica si calcola con un geoide dichiarato
   (ITALGEO2005 dell'IGM, a pagamento, caricato da chi l'ha; oppure EGM2008, gratuito, meno
   preciso).
@@ -81,7 +81,7 @@ ceramici in ricognizione).
   (proj4js). Collaudo su 20 punti in tutta Italia contro PROJ 9.8 con le trasformazioni EPSG
   ufficiali: scarto massimo 0,065 mm, in Rust e nell'app (`node scripts/check-geodesy.ts`).
 - Precisione delle trasformazioni di datum, quella **dichiarata da EPSG** e mostrata in app:
-  RDN2008 ed ETRS89 trattati come WGS84 (come fa EPSG; differenza reale oggi ~0,7 m);
+  RDN2008 ed ETRS89 trattati come WGS84 (come fa EPSG; differenza reale oggi ~1 m);
   ED50 **10 m** sul continente, **35 m** in Sicilia, **44 m** in Sardegna. Il centimetro richiede i
   grigliati IGM (ConveRgo), a pagamento.
 - Attenzione: PROJ, se non gli si indica l'area, sceglie la trasformazione dal *rettangolo*
