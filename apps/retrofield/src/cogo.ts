@@ -381,13 +381,17 @@ export function cogoPolygonMetrics(pts: Point3[]): PolygonMetrics | null {
   let cxSum = 0;
   let cySum = 0;
   let perim = 0;
+  const o = pts[0];
   for (let i = 0; i < pts.length; i++) {
     const a = pts[i];
     const b = pts[(i + 1) % pts.length];
-    const cross = a.e * b.n - b.e * a.n;
+    // Dal primo vertice, non dall'origine del sistema: con Nord di milioni di metri i prodotti
+    // perdono le cifre che servono e il baricentro di un'area piccola finisce lontano.
+    const [ae, an, be, bn] = [a.e - o.e, a.n - o.n, b.e - o.e, b.n - o.n];
+    const cross = ae * bn - be * an;
     signed2 += cross;
-    cxSum += (a.e + b.e) * cross;
-    cySum += (a.n + b.n) * cross;
+    cxSum += (ae + be) * cross;
+    cySum += (an + bn) * cross;
     perim += Math.hypot(b.e - a.e, b.n - a.n);
   }
   const areaM2 = Math.abs(signed2) / 2;
@@ -398,7 +402,7 @@ export function cogoPolygonMetrics(pts: Point3[]): PolygonMetrics | null {
     areaM2,
     areaHa: areaM2 / 10_000,
     perimeterM: perim,
-    centroid: { e: cxSum / (3 * signed2), n: cySum / (3 * signed2), h: meanH },
+    centroid: { e: o.e + cxSum / (3 * signed2), n: o.n + cySum / (3 * signed2), h: meanH },
   };
 }
 

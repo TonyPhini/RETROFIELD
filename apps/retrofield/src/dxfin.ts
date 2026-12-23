@@ -30,7 +30,8 @@ export function decodeDxf(bytes: Uint8Array): string {
   if (head.startsWith('AutoCAD Binary DXF')) throw new Error('Binary DXF: save it again as ASCII DXF');
   const ver = head.match(/\$ACADVER\s*\r?\n\s*1\s*\r?\n\s*(AC\d{4})/)?.[1] ?? 'AC1032';
   const utf8 = ver >= 'AC1021';
-  return new TextDecoder(utf8 ? 'utf-8' : 'windows-1252').decode(bytes);
+  // «\U+XXXX»: i caratteri che la code page del file non ha.
+  return new TextDecoder(utf8 ? 'utf-8' : 'windows-1252').decode(bytes).replace(/\\U\+([0-9A-Fa-f]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
 }
 
 function pairsOf(text: string): [number, string][] {

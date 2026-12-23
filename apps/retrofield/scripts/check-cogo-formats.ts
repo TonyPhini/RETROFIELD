@@ -137,6 +137,17 @@ near(pm.perimeterM, 60, 1e-9, 'poly perim');
 near(pm.centroid.e, 5, 1e-9, 'poly cx');
 near(pm.centroid.n, 10, 1e-9, 'poly cy');
 near(pm.centroid.h!, 12, 1e-9, 'poly ch');
+// Le stesse aree con coordinate vere (UTM 33N): anche un'area di un metro ha il baricentro al suo posto.
+for (const side of [0.5, 1, 5, 20, 100]) {
+  const [e0, n0] = [366_512.437, 4_692_118.262];
+  const c = cogoPolygonMetrics([{ e: e0, n: n0 }, { e: e0 + side, n: n0 }, { e: e0 + side, n: n0 + side }, { e: e0, n: n0 + side }])!;
+  near(c.centroid.e, e0 + side / 2, 1e-6, `centroid E, ${side} m`);
+  near(c.centroid.n, n0 + side / 2, 1e-6, `centroid N, ${side} m`);
+  near(c.areaM2, side * side, 1e-5, `area, ${side} m`);
+  const t = cogoPolygonMetrics([{ e: e0, n: n0 }, { e: e0, n: n0 + 3 * side }, { e: e0 + 3 * side, n: n0 }])!;
+  near(t.centroid.e, e0 + side, 1e-6, `clockwise triangle E, ${side} m`);
+  near(t.centroid.n, n0 + side, 1e-6, `clockwise triangle N, ${side} m`);
+}
 
 // 3h. Camera bookmark round-trip (viewToCamera ↔ cameraToView)
 const cam = viewToCamera([12.4964, 41.9028], 16.5);

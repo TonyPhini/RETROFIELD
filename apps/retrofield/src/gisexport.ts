@@ -87,6 +87,20 @@ function dxfLayer(name: string): string {
   return (s || 'LAYER').slice(0, 31);
 }
 
+/// I DXF R12 sono in Windows-1252, dichiarata in $DWGCODEPAGE; quello che non ci sta (greco,
+/// cirillico…) si scrive «\U+XXXX», che AutoCAD, BricsCAD e QGIS leggono.
+const CP1252 = new Map([...new TextDecoder('windows-1252').decode(Uint8Array.from({ length: 128 }, (_, i) => i + 128))].map((c, i) => [c, i + 128]));
+export function encodeDxf(text: string): Uint8Array<ArrayBuffer> {
+  const out: number[] = [];
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    const byte = code < 128 ? code : CP1252.get(text[i]);
+    if (byte != null) out.push(byte);
+    else for (const c of `\\U+${code.toString(16).toUpperCase().padStart(4, '0')}`) out.push(c.charCodeAt(0));
+  }
+  return Uint8Array.from(out);
+}
+
 /// DXF R12 (AutoCAD, BricsCAD, QGIS, ogni CAD) nel sistema del progetto, in metri:
 /// - punti come POINT 3D (con la quota), più il nome e la quota come TEXT su layer «_NAME» e
 ///   «_ELEV»; i punti del rilievo su un layer per codice (PT_<codice>);
@@ -170,7 +184,7 @@ export function projectDxf(project: Project, code: number | null, textHeight = 0
       }
     }
   }
-  g(0, 'SECTION'); g(2, 'HEADER'); g(9, '$ACADVER'); g(1, 'AC1009'); g(0, 'ENDSEC');
+  g(0, 'SECTION'); g(2, 'HEADER'); g(9, '$ACADVER'); g(1, 'AC1009'); g(9, '$DWGCODEPAGE'); g(3, 'ANSI_1252'); g(0, 'ENDSEC');
   g(0, 'SECTION'); g(2, 'TABLES');
   g(0, 'TABLE'); g(2, 'LTYPE'); g(70, 1);
   g(0, 'LTYPE'); g(2, 'CONTINUOUS'); g(70, 0); g(3, 'Solid line'); g(72, 65); g(73, 0); g(40, 0);
@@ -183,6 +197,6 @@ export function projectDxf(project: Project, code: number | null, textHeight = 0
   g(0, 'SECTION'); g(2, 'ENTITIES');
   out.push(...ents);
   g(0, 'ENDSEC'); g(0, 'EOF');
-  return new File([out.join('\r\n') + '\r\n'], `${safeName(project.name)}-EPSG${code}.dxf`, { type: 'application/dxf' });
+  return new File([encodeDxf(out.join('\r\n') + '\r\n')], `${safeName(project.name)}-EPSG${code}.dxf`, { type: 'application/dxf' });
 }
 

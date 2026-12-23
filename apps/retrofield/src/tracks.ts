@@ -412,6 +412,18 @@ export function formatDuration(ms: number): string {
     : `${m}:${String(sec).padStart(2, '0')}`;
 }
 
+/// Una misura presa sulla mappa, al centimetro (al decimetro oltre il chilometro).
+export function formatLength(m: number): string {
+  return m >= 1000 ? `${(m / 1000).toFixed(4)} km` : `${m.toFixed(2)} m`;
+}
+
+/// Area di una misura, al centimetro quadrato per quelle piccole.
+export function formatArea(m2: number): string {
+  if (m2 >= 10_000) return `${(m2 / 10_000).toFixed(4)} ha (${m2.toFixed(1)} m²)`;
+  return `${m2.toFixed(m2 < 10 ? 4 : 2)} m²`;
+}
+
+/// Lunghezza di un percorso camminato: al metro.
 export function formatDistance(m: number): string {
   return m >= 1000 ? `${(m / 1000).toFixed(2)} km` : `${Math.round(m)} m`;
 }

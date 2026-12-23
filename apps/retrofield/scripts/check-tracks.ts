@@ -8,6 +8,8 @@ import {
   elevationProfileSvg,
   exportGpx,
   exportKml,
+  formatArea,
+  formatLength,
   haversineM,
   parseGpx,
   parseKml,
@@ -23,6 +25,10 @@ const degLat = haversineM(12.5, 42.0, 12.5, 43.0);
 near(degLat, 111195, 100, '1 deg lat');
 near(bearingDeg(12.5, 42.0, 12.5, 43.0), 0, 1e-3, 'north bearing');
 near(bearingDeg(12.5, 42.0, 13.5, 42.0), 89.66, 0.2, 'east bearing');
+
+// Misure prese sulla mappa: al centimetro, non al metro come i percorsi.
+assert.deepEqual([0.4, 2.48, 999.994, 1234.56].map(formatLength), ['0.40 m', '2.48 m', '999.99 m', '1.2346 km']);
+assert.deepEqual([0.25, 12.345, 25_000].map(formatArea), ['0.2500 m²', '12.35 m²', '2.5000 ha (25000.0 m²)']);
 
 const t0 = Date.UTC(2026, 10, 10, 8, 0, 0);
 const pts: TrackPoint[] = [

@@ -6,6 +6,7 @@ import { writeFileSync } from 'node:fs';
 
 import { projectDxf, projectGpkgDoc } from '../src/gisexport.ts';
 import { fromWgs84 } from '../src/geodesy.ts';
+import { decodeDxf } from '../src/dxfin.ts';
 
 const f = (name: string, ty: string) => ({ name, ty });
 const pt = (x: number, y: number) => ({ Point: { x, y } });
@@ -56,7 +57,9 @@ const project: any = {
 
 const EPSG = 7792;
 const dxf = projectDxf(project, EPSG);
-const text = await dxf.text();
+// Il file è in Windows-1252, come dichiara $DWGCODEPAGE: letto come UTF-8 darebbe lettere rovinate.
+const text = new TextDecoder('windows-1252').decode(await dxf.arrayBuffer());
+assert.ok(text.includes('9\r\n$DWGCODEPAGE\r\n3\r\nANSI_1252\r\n'), 'code page declared');
 const lines = text.split('\r\n');
 // Struttura: sezioni, fine file, coppie codice/valore.
 assert.equal(lines[1], 'SECTION');
@@ -71,6 +74,18 @@ assert.ok(text.includes('30\r\n251.25\r\n70\r\n32'), 'vertex elevation from surv
 assert.ok(/POLYLINE\r\n8\r\nUT_RICOGNIZIONE\r\n66\r\n1\r\n70\r\n1\r\n/.test(text), 'closed polygon');
 assert.throws(() => projectDxf(project, 4326), /metric CRS/);
 
+// Lettere accentate: un byte solo se stanno in Windows-1252, altrimenti \U+XXXX. Riaperte dall'app tornano uguali.
+{
+  const accents = structuredClone(project);
+  const names = ['È più là', 'Città 45° €', 'Λόφος Ж'];
+  accents.maps[0].layers[0].dataset.features.forEach((ft: any, i: number) => { ft.attrs[0] = { Text: names[i] }; });
+  const bytes = new Uint8Array(await projectDxf(accents, EPSG).arrayBuffer());
+  assert.ok(Buffer.from(bytes).includes(Buffer.from([0xc8, 0x20, 0x70, 0x69, 0xf9, 0x20, 0x6c, 0xe0])), 'one byte per accented letter');
+  assert.ok(Buffer.from(bytes).includes(Buffer.from('\\U+039B')), 'Greek as \\U+XXXX');
+  const back = decodeDxf(bytes);
+  for (const n of names) assert.ok(back.includes(n), `“${n}” read back from the DXF`);
+}
+
 // GeoPackage: punti con Z, tabelle senza geometria, valori.
 const doc = projectGpkgDoc(project, EPSG);
 assert.equal(doc.epsg, EPSG);
@@ -82,7 +97,7 @@ assert.equal(doc.layers[3].features[0].geometry, null);
 
 const out = process.argv[2];
 if (out) {
-  writeFileSync(`${out}/prova.dxf`, text);
+  writeFileSync(`${out}/prova.dxf`, new Uint8Array(await dxf.arrayBuffer()));
   writeFileSync(`${out}/prova-gpkg.json`, JSON.stringify(doc));
 }
 console.log('export: DXF e GeoPackage OK');

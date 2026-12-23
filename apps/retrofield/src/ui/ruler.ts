@@ -4,7 +4,7 @@
 import * as maplibregl from 'maplibre-gl';
 import { cogoPolygonMetrics } from '../cogo';
 import { fromVertices } from '../rgis';
-import { formatDistance } from '../tracks';
+import { formatArea, formatLength } from '../tracks';
 
 import { $, esc, icon } from './dom';
 import { findSnapVertex } from './draw';
@@ -15,10 +15,6 @@ import { activeMap, current, editable, mode, setState } from './state';
 import { planar } from './survey';
 
 let rulerSnap = true;
-
-function formatArea(m2: number): string {
-  return m2 >= 10_000 ? `${(m2 / 10_000).toFixed(3)} ha (${Math.round(m2)} m²)` : `${m2.toFixed(1)} m²`;
-}
 
 export function startRuler() {
   setState({ mode: { kind: 'ruler', vertices: [] } });
@@ -86,7 +82,7 @@ export function updateRulerSketch() {
     const pm = cogoPolygonMetrics(planarPts.map(([e, n]) => ({ e, n, h: null })));
     if (pm) areaText = ` · Area ${formatArea(pm.areaM2)}`;
   }
-  info.textContent = `Total ${formatDistance(total)} · Seg ${formatDistance(seg)} (${azDeg.toFixed(1)}° / ${azGon.toFixed(1)}g)${areaText}`;
+  info.textContent = `Total ${formatLength(total)} · Seg ${formatLength(seg)} (${azDeg.toFixed(1)}° / ${azGon.toFixed(1)}g)${areaText}`;
 }
 
 function saveRulerAsFeature() {
