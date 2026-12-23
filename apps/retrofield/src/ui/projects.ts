@@ -217,6 +217,7 @@ export async function showProjects() {
       try {
         toast(`Preparing the ${label}…`, 20000);
         const code = projectCrs(p.local);
+        const notes: string[] = [];
         const safeName = (p.title.replace(/[^\p{L}\p{N}_. -]/gu, '_').trim() || 'retrofield') + '.shp.zip';
         const file =
           kind === 'dxf'
@@ -230,9 +231,10 @@ export async function showProjects() {
                   : kind === 'report'
                     ? projectReportHtml(p.local, code)
                     : kind === 'shp'
-                      ? new File([exportProjectShapefileZip(p.local, code).slice()], safeName, { type: 'application/zip' })
+                      ? new File([exportProjectShapefileZip(p.local, code, notes).slice()], safeName, { type: 'application/zip' })
                       : await projectGpkg(p.local, code);
-        toast(outcomeText(await shareFiles([file]), label));
+        const outcome = outcomeText(await shareFiles([file]), label);
+        toast(notes.length ? `${outcome}. Not everything fits in a Shapefile: ${notes.join('; ')}. GeoPackage keeps it all.` : outcome, notes.length ? 12000 : undefined);
       } catch (e) {
         toast(typeof e === 'string' ? e : (e as Error).message, 7000);
       }

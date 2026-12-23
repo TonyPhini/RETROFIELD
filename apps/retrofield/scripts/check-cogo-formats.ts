@@ -237,4 +237,58 @@ assert.equal(parsedShp.points.length, 1);
 near(parsedShp.points[0].e, 12.5, 1e-6);
 near(parsedShp.points[0].n, 42.0, 1e-6);
 
+// 8. Shapefile: testi interi, nomi unici in 10 caratteri, tutti i campi, buchi nel verso giusto
+const many = newProject('Shp2', 'topo', [12.5, 42.0], 7791);
+const square = (x: number, y: number, d: number) => [[x, y], [x + d, y], [x + d, y + d], [x, y + d], [x, y]].map(([a, b]) => ({ x: a, y: b }));
+const areaLayer = structuredClone(ptsLayer);
+areaLayer.id = 90;
+areaLayer.name = 'Aree';
+areaLayer.dataset.geometry_type = 'Polygon';
+areaLayer.dataset.fields = [
+  { name: 'descrizione_breve', ty: 'Text' },
+  { name: 'descrizione_lunga', ty: 'Text' },
+  ...Array.from({ length: 38 }, (_, i) => ({ name: `campo${i}`, ty: 'Text' })),
+] as any;
+const longText = 'È così che la muratura prosegue verso nord. '.repeat(5);
+areaLayer.dataset.features = [
+  // Contorno e buco tutti e due antiorari, come può disegnarli chiunque.
+  { id: 1, geometry: { Polygon: [[square(12.5, 42, 0.001), square(12.5003, 42.0003, 0.0002)]] }, attrs: [{ Text: longText }, { Text: 'è'.repeat(200) }, ...Array.from({ length: 38 }, (_, i) => ({ Text: `v${i}` }))] },
+] as any;
+many.maps[0].layers = [areaLayer];
+const shpNotes: string[] = [];
+const manyZip = exportProjectShapefileZip(many, 7791, shpNotes);
+const entries = new Map<string, Uint8Array>();
+for (let at = 0, v = new DataView(manyZip.buffer, manyZip.byteOffset); v.getUint32(at, true) === 0x04034b50; ) {
+  const [nl, dl] = [v.getUint16(at + 26, true), v.getUint32(at + 18, true)];
+  entries.set(new TextDecoder().decode(manyZip.subarray(at + 30, at + 30 + nl)), manyZip.subarray(at + 30 + nl, at + 30 + nl + dl));
+  at += 30 + nl + dl;
+}
+assert.equal(new TextDecoder().decode(entries.get('Aree.cpg')), 'UTF-8');
+const dbf = entries.get('Aree.dbf')!;
+const header = new DataView(dbf.buffer, dbf.byteOffset).getUint16(8, true);
+const cols = Array.from({ length: (header - 33) / 32 }, (_, i) => dbf.subarray(32 + i * 32, 64 + i * 32));
+const colNames = cols.map((c) => new TextDecoder().decode(c.subarray(0, 11)).replace(/\0+$/, ''));
+assert.equal(cols.length, 40);
+assert.deepEqual(colNames.slice(0, 2), ['descrizion', 'descrizi_1']);
+assert.equal(new Set(colNames).size, 40);
+const cell = (i: number) => {
+  const from = header + 1 + cols.slice(0, i).reduce((s, c) => s + c[16], 0);
+  return new TextDecoder('utf-8', { fatal: true }).decode(dbf.subarray(from, from + cols[i][16])).trimEnd();
+};
+assert.equal(cell(0), longText.trimEnd());
+assert.equal(cell(1), 'è'.repeat(127), 'cut between two letters');
+assert.equal(cell(39), 'v37');
+assert.equal(shpNotes.length, 1);
+assert.match(shpNotes[0], /descrizione_lunga.*254/);
+const shp2 = entries.get('Aree.shp')!;
+const sv2 = new DataView(shp2.buffer, shp2.byteOffset);
+const rings = [0, 1].map((k) => {
+  const from = sv2.getInt32(108 + 44 + k * 4, true);
+  const to = k ? sv2.getInt32(108 + 40, true) : sv2.getInt32(108 + 48, true);
+  return Array.from({ length: to - from }, (_, i) => [0, 8].map((o) => sv2.getFloat64(108 + 52 + (from + i) * 16 + o, true)));
+});
+const signed = (r: number[][]) => r.slice(1).reduce((s, p, i) => s + (r[i][0] - r[0][0]) * (p[1] - r[0][1]) - (p[0] - r[0][0]) * (r[i][1] - r[0][1]), 0) / 2;
+assert.ok(signed(rings[0]) < 0 && signed(rings[1]) > 0, 'outline clockwise, hole counter-clockwise');
+if (process.env.SHP_OUT) (await import('node:fs')).writeFileSync(process.env.SHP_OUT, manyZip);
+
 console.log('cogo & formats: inverse, polar, intersect, offset, quality, LandXML, GSI, Shapefile OK');

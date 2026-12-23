@@ -172,11 +172,12 @@ export function toPenzd(points: PointRecord[]): string {
 const xml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[c]!);
 
 /// LandXML 1.2 con i punti (CgPoints: «nord est quota», l'ordine dello standard) e, se ci
-/// sono, le linee come PlanFeatures che richiamano i punti per nome.
+/// sono, le linee come PlanFeatures. I vertici di una linea sono i punti stessi, non i loro nomi:
+/// due rilevatori che numerano tutti e due da 1 hanno due punti «1».
 export function toLandXml(
   project: string,
   points: PointRecord[],
-  opts: { crsName?: string; epsg?: number | null; lines?: { name: string; code: string; points: string[]; closed: boolean }[]; date?: Date } = {},
+  opts: { crsName?: string; epsg?: number | null; lines?: { name: string; code: string; points: PointRecord[]; closed: boolean }[]; date?: Date } = {},
 ): string {
   const d = opts.date ?? new Date();
   const date = d.toISOString().slice(0, 10);
@@ -197,19 +198,19 @@ export function toLandXml(
       return `    <CgPoint ${attrs}>${f3(p.n)} ${f3(p.e)}${p.h == null ? '' : ` ${f3(p.h)}`}</CgPoint>`;
     })
     .join('\n');
-  // Le linee riferiscono i punti per nome (il primo con quel nome).
-  const byName = new Map<string, PointRecord>();
-  points.forEach((p, i) => byName.has(names[i]) || byName.set(names[i], p));
+  // Il nome che ogni punto ha nel file; un vertice che non è un punto del rilievo non ne ha.
+  const nameOf = new Map(points.map((p, i) => [p, names[i]]));
+  const ref = (p: PointRecord) => (nameOf.has(p) ? ` pntRef="${xml(nameOf.get(p)!)}"` : '');
   const feats = (opts.lines ?? [])
-    .filter((l) => l.points.length >= 2 && l.points.every((n) => byName.has(n)))
+    .filter((l) => l.points.length >= 2)
     .map((l, i) => {
-      const seq = (l.closed ? [...l.points, l.points[0]] : l.points).map((n) => byName.get(n)!);
+      const seq = l.closed ? [...l.points, l.points[0]] : l.points;
       const is3d = seq.every((p) => p.h != null);
       const xyz = (p: PointRecord) => `${f3(p.n)} ${f3(p.e)}${is3d ? ` ${f3(p.h!)}` : ''}`;
       const first = l.points[0];
       const last = l.closed ? first : l.points[l.points.length - 1];
       const list = `<PntList${is3d ? '3D' : '2D'}>${seq.map(xyz).join(' ')}</PntList${is3d ? '3D' : '2D'}>`;
-      return `    <PlanFeature name="${xml(l.name || `${l.code}${i + 1}`)}" desc="${xml(l.code)}"><CoordGeom><IrregularLine><Start pntRef="${xml(first)}">${xyz(byName.get(first)!)}</Start><End pntRef="${xml(last)}">${xyz(byName.get(last)!)}</End>${list}</IrregularLine></CoordGeom><Feature code="RETROFIELD"><Property label="code" value="${xml(l.code)}"/><Property label="points" value="${xml(l.points.join(' '))}"/><Property label="closed" value="${l.closed}"/></Feature></PlanFeature>`;
+      return `    <PlanFeature name="${xml(l.name || `${l.code}${i + 1}`)}" desc="${xml(l.code)}"><CoordGeom><IrregularLine><Start${ref(first)}>${xyz(first)}</Start><End${ref(last)}>${xyz(last)}</End>${list}</IrregularLine></CoordGeom><Feature code="RETROFIELD"><Property label="code" value="${xml(l.code)}"/><Property label="points" value="${xml(l.points.map((p) => nameOf.get(p) ?? '').filter(Boolean).join(' '))}"/><Property label="closed" value="${l.closed}"/></Feature></PlanFeature>`;
     })
     .join('\n');
   const crs = opts.crsName || opts.epsg ? `  <CoordinateSystem${opts.crsName ? ` name="${xml(opts.crsName)}"` : ''}${opts.epsg ? ` epsgCode="${opts.epsg}"` : ''}/>\n` : '';

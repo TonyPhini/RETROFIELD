@@ -200,14 +200,40 @@ export function packZip(entries: { name: string; data: Uint8Array }[]): Uint8Arr
   return out;
 }
 
-function buildDbf(layer: Layer): Uint8Array {
+/// I nomi dei campi in un DBF hanno 10 caratteri: quelli che diventerebbero uguali prendono un numero.
+function dbfNames(fields: { name: string }[]): string[] {
+  const used = new Set<string>();
+  return fields.map((f) => {
+    const clean = f.name.replace(/[^A-Za-z0-9_]/g, '_') || 'FIELD';
+    let name = clean.slice(0, 10);
+    for (let k = 1; used.has(name.toUpperCase()); k++) name = `${clean.slice(0, 9 - String(k).length)}_${k}`;
+    used.add(name.toUpperCase());
+    return name;
+  });
+}
+
+const DBF_TEXT = 254;
+const DBF_FIELDS = 255;
+
+/// Gli attributi (dBASE III). Ogni campo di testo è largo quanto il suo testo più lungo; quello che
+/// il formato non può contenere si dice in `notes`.
+function buildDbf(layer: Layer, notes: string[]): Uint8Array {
   const enc = new TextEncoder();
-  const fields = layer.dataset.fields.slice(0, 32).map((f) => {
-    const clean = f.name.replace(/[^A-Za-z0-9_]/g, '_').slice(0, 10) || 'FIELD';
+  const all = layer.dataset.fields;
+  if (all.length > DBF_FIELDS) notes.push(`${layer.name}: only the first ${DBF_FIELDS} of ${all.length} fields`);
+  const names = dbfNames(all);
+  const fields = all.slice(0, DBF_FIELDS).map((f, i) => {
     const type = f.ty === 'Integer' || f.ty === 'Double' ? 'N' : f.ty === 'Boolean' ? 'L' : 'C';
-    const len = type === 'L' ? 1 : type === 'N' ? 18 : 64;
+    let len = type === 'L' ? 1 : type === 'N' ? 18 : 1;
+    if (type === 'C') {
+      for (const x of layer.dataset.features) len = Math.max(len, enc.encode(String(attrToJs(x.attrs[i]) ?? '')).length);
+      if (len > DBF_TEXT) {
+        notes.push(`${layer.name}: some texts in “${f.name}” cut to ${DBF_TEXT} bytes`);
+        len = DBF_TEXT;
+      }
+    }
     const dec = f.ty === 'Double' ? 6 : 0;
-    return { name: clean, type, len, dec };
+    return { name: names[i], type, len, dec };
   });
   if (!fields.length) fields.push({ name: 'ID', type: 'N', len: 10, dec: 0 });
   const recLen = 1 + fields.reduce((s, f) => s + f.len, 0);
@@ -244,7 +270,14 @@ function buildDbf(layer: Layer): Uint8Array {
       if (f.type === 'L') str = raw === true ? 'T' : raw === false ? 'F' : ' ';
       else if (f.type === 'N') str = typeof raw === 'number' && Number.isFinite(raw) ? raw.toFixed(f.dec) : '';
       else str = raw == null ? '' : String(raw);
-      const b = enc.encode(str).slice(0, f.len);
+      if (f.type === 'N' && str.length > f.len) str = (raw as number).toPrecision(10);
+      let b = enc.encode(str);
+      if (b.length > f.len) {
+        // Non a metà di una lettera accentata (i byte 10xxxxxx continuano quello prima).
+        let end = f.len;
+        while (end > 0 && (b[end] & 0xc0) === 0x80) end--;
+        b = b.slice(0, end);
+      }
       if (f.type === 'N') {
         buf.fill(0x20, pos, pos + f.len);
         buf.set(b, pos + Math.max(0, f.len - b.length));
@@ -259,7 +292,19 @@ function buildDbf(layer: Layer): Uint8Array {
   return buf;
 }
 
-function buildShpLayer(layer: Layer, projectPt: (x: number, y: number) => [number, number]): { shp: Uint8Array; shx: Uint8Array; dbf: Uint8Array } | null {
+/// Area con segno di un anello: positiva in senso antiorario.
+function ringArea(r: [number, number][]): number {
+  const [x0, y0] = r[0];
+  let s = 0;
+  for (let i = 0; i < r.length; i++) {
+    const [ax, ay] = r[i];
+    const [bx, by] = r[(i + 1) % r.length];
+    s += (ax - x0) * (by - y0) - (bx - x0) * (ay - y0);
+  }
+  return s / 2;
+}
+
+function buildShpLayer(layer: Layer, projectPt: (x: number, y: number) => [number, number], notes: string[]): { shp: Uint8Array; shx: Uint8Array; dbf: Uint8Array } | null {
   const kind = layer.dataset.geometry_type;
   const shapeType = kind === 'Point' ? 1 : kind === 'Polyline' ? 3 : kind === 'Polygon' ? 5 : 0;
   if (!shapeType || !layer.dataset.features.length) return null;
@@ -289,15 +334,24 @@ function buildShpLayer(layer: Layer, projectPt: (x: number, y: number) => [numbe
       dv.setFloat64(12, py, true);
       records.push(rec);
     } else if ((shapeType === 3 && g.Line) || (shapeType === 5 && g.Polygon)) {
-      const parts = shapeType === 3 ? g.Line! : g.Polygon!.flat();
+      // In un poligono il verso dice che cos'è un anello: orario il contorno, antiorario un buco.
+      const parts: [number, number][][] = shapeType === 3
+        ? g.Line!.map((part) => part.map((p) => projectPt(p.x, p.y)))
+        : g.Polygon!.flatMap((poly) =>
+            poly.filter((r) => r.length).map((r, i) => {
+              const ring = r.map((p) => projectPt(p.x, p.y));
+              const last = ring[ring.length - 1];
+              if (ring[0][0] !== last[0] || ring[0][1] !== last[1]) ring.push([...ring[0]]);
+              return ringArea(ring) > 0 === (i === 0) ? ring.reverse() : ring;
+            }),
+          );
       const flat: [number, number][] = [];
       const partIdx: number[] = [];
       let bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity;
       for (const p of parts) {
         if (!p.length) continue;
         partIdx.push(flat.length);
-        for (const pt of p) {
-          const [px, py] = projectPt(pt.x, pt.y);
+        for (const [px, py] of p) {
           flat.push([px, py]);
           grow(px, py);
           if (px < bx0) bx0 = px;
@@ -370,12 +424,13 @@ function buildShpLayer(layer: Layer, projectPt: (x: number, y: number) => [numbe
     sPos += 8 + rec.length;
   }
 
-  return { shp, shx, dbf: buildDbf(layer) };
+  return { shp, shx, dbf: buildDbf(layer, notes) };
 }
 
 /// Esporta tutti i layer geometrici non vuoti del progetto in un pacchetto ZIP di Shapefile.
 /// Se `crsCode` è un CRS metrico con WKT ESRI supportato, proietta le geometrie e scrive il `.prj` corrispondente.
-export function exportProjectShapefileZip(project: Project, crsCode: number | null = null): Uint8Array {
+/// In `notes` finisce quello che nel formato non ci sta (testi troppo lunghi, troppi campi).
+export function exportProjectShapefileZip(project: Project, crsCode: number | null = null, notes: string[] = []): Uint8Array {
   const m = project.maps[project.active_map ?? 0] ?? project.maps[0];
   const entries: { name: string; data: Uint8Array }[] = [];
   const prjWkt = crsCode != null && !crsSystem(crsCode)?.geographic ? esriPrjWkt(crsCode) : null;
@@ -389,7 +444,7 @@ export function exportProjectShapefileZip(project: Project, crsCode: number | nu
   const prjBytes = new TextEncoder().encode(prjWkt ?? WGS84_ESRI_WKT);
   const used = new Set<string>();
   for (const l of m.layers) {
-    const built = buildShpLayer(l, projectPt);
+    const built = buildShpLayer(l, projectPt, notes);
     if (!built) continue;
     let base = l.name.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 32) || `layer_${l.id}`;
     while (used.has(base)) base += '_';
@@ -398,6 +453,8 @@ export function exportProjectShapefileZip(project: Project, crsCode: number | nu
     entries.push({ name: `${base}.shx`, data: built.shx });
     entries.push({ name: `${base}.dbf`, data: built.dbf });
     entries.push({ name: `${base}.prj`, data: prjBytes });
+    // Senza, GIS e CAD leggono i testi con la codifica del computer e gli accenti si rovinano.
+    entries.push({ name: `${base}.cpg`, data: new TextEncoder().encode('UTF-8') });
   }
   if (!entries.length) throw new Error('No features to export');
   return packZip(entries);

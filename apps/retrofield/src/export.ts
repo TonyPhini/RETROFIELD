@@ -117,10 +117,15 @@ export { projectDxf } from './gisexport';
 /// nel sistema del progetto, codice (con numero di linea e comando: «MU1 B»), descrizione.
 /// Si prendono i «Survey points»; senza quel layer, tutti i layer di punti.
 export function projectPoints(project: Project, code: number | null): PointRecord[] {
+  return surveyPoints(project, code).map((p) => p.record);
+}
+
+/// Gli stessi punti con la posizione da cui vengono (WGS84), per ritrovarli nelle linee.
+function surveyPoints(project: Project, code: number | null): { record: PointRecord; at: Pt }[] {
   if (code == null || crsSystem(code)?.geographic) throw new Error('Choose a metric CRS for the project first (Layers → CRS)');
   const layers = project.maps.flatMap((m) => m.layers as Layer[]).filter((l) => l.dataset.geometry_type === 'Point');
   const survey = layers.filter((l) => l.name === TOPO.points);
-  const out: PointRecord[] = [];
+  const out: { record: PointRecord; at: Pt }[] = [];
   for (const layer of survey.length ? survey : layers) {
     const idx = (n: string) => layer.dataset.fields.findIndex((f) => f.name === n);
     const get = (f: { attrs: unknown[] }, n: string) => (idx(n) >= 0 ? attrToJs(f.attrs[idx(n)] as never) : null);
@@ -131,14 +136,15 @@ export function projectPoints(project: Project, code: number | null): PointRecor
       const h = get(f, 'elevation');
       const codeTxt = [get(f, 'code'), get(f, 'line')].filter((v) => v != null && v !== '').join('');
       const ctrl = get(f, 'ctrl');
-      out.push({
+      const record: PointRecord = {
         name: String(get(f, 'name') ?? f.id),
         e: c.x,
         n: c.y,
         h: typeof h === 'number' ? h : null,
         code: ctrl ? `${codeTxt} ${ctrl}` : codeTxt,
         description: String(get(f, 'description') ?? ''),
-      });
+      };
+      out.push({ record, at: p });
     }
   }
   if (!out.length) throw new Error('No points to export');
@@ -152,19 +158,27 @@ export function projectPenzd(project: Project, code: number | null): File {
 
 /// LandXML 1.2: punti (CgPoints) e linee automatiche (PlanFeatures) dei «Linework».
 export function projectLandXml(project: Project, code: number | null): File {
-  const points = projectPoints(project, code);
+  const found = surveyPoints(project, code);
+  const points = found.map((p) => p.record);
+  // I vertici delle linee automatiche sono le posizioni dei punti: si ritrovano da lì, non dal
+  // nome, che due rilevatori possono avere uguale.
+  const at = (p: Pt) => `${p.x} ${p.y}`;
+  const byPlace = new Map(found.map((p) => [at(p.at), p.record]));
+  const vertex = (p: Pt): PointRecord => {
+    const c = fromWgs84(code!, p.x, p.y);
+    return byPlace.get(at(p)) ?? { name: '', e: c.x, n: c.y, h: null, code: '', description: '' };
+  };
   const lw = project.maps.flatMap((m) => m.layers as Layer[]).find((l) => l.name === TOPO.linework);
-  const lines = (lw?.dataset.features ?? []).map((f) => {
+  const lines = (lw?.dataset.features ?? []).flatMap((f) => {
     const get = (n: string) => {
       const i = lw!.dataset.fields.findIndex((x) => x.name === n);
       return i >= 0 ? attrToJs(f.attrs[i]) : null;
     };
-    return {
-      name: `${get('code') ?? ''}${get('line') ?? ''}`,
-      code: String(get('code') ?? ''),
-      points: String(get('points') ?? '').split(/\s+/).filter(Boolean),
-      closed: get('closed') === true,
-    };
+    const closed = get('closed') === true;
+    return ((f.geometry as { Line?: Pt[][] } | null)?.Line ?? []).map((part) => {
+      const ring = closed && part.length > 2 && at(part[0]) === at(part[part.length - 1]) ? part.slice(0, -1) : part;
+      return { name: `${get('code') ?? ''}${get('line') ?? ''}`, code: String(get('code') ?? ''), points: ring.map(vertex), closed };
+    });
   });
   const sys = crsSystem(code!);
   const xmlText = toLandXml(project.name, points, { crsName: sys?.name, epsg: code, lines });

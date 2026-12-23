@@ -63,7 +63,7 @@ assert.deepEqual(parsePoints(csv).points, pts);
 const xml = toLandXml('Prova & <test>', [...pts, { ...pts[0] }], {
   crsName: 'RDN2008 / UTM zone 33N',
   epsg: 7792,
-  lines: [{ name: 'MU1', code: 'MU', points: ['1', '2'], closed: false }],
+  lines: [{ name: 'MU1', code: 'MU', points: [pts[0], pts[1]], closed: false }],
   date: new Date('2026-11-03T20:00:00Z'),
 });
 assert.ok(xml.includes('<CgPoint name="1" code="CS">4652799.806 292948.962 231.450</CgPoint>'));
