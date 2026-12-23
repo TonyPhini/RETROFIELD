@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use retrofield_sync::{Error, Folder, LocalFolder, MemoryFolder, Remote};
+use retrofield_sync::{Error, Folder, LocalFolder, MemoryFolder, Remote, Upload};
 use rgis_core::{AttrValue, Feature, Project};
 use serde_json::json;
 
@@ -218,4 +218,46 @@ async fn local_folder_with_photos() {
         Err(Error::InvalidPath(_))
     ));
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Come sul server: la ricevuta dice che cosa è già arrivato e con quale numero.
+#[tokio::test]
+async fn a_receipt_tells_what_has_already_arrived() {
+    let folder = Arc::new(MemoryFolder::default());
+    let base = project();
+    let bruno = device(folder.clone(), "bruno");
+    bruno.publish("prova", &base).await.unwrap();
+    let mut b = base.clone();
+    add_point(&mut b, 2, "di Bruno");
+    bruno.sync("prova", 1, &base, &b).await.unwrap();
+
+    let anna = device(folder.clone(), "anna");
+    let mut a = base.clone();
+    add_point(&mut a, 2, "di Anna");
+    let sent = |base_version, base, base_is_version, local, id| Upload {
+        base_version,
+        base,
+        base_is_version,
+        local,
+        id: Some(id),
+    };
+    anna.upload("prova", &sent(1, &base, true, &a, "a1"))
+        .await
+        .unwrap();
+    let receipt = anna.applied("prova", "a1").await.unwrap().unwrap();
+    let moved = &receipt.receipt.renumbered[0];
+    assert_eq!((receipt.version, moved.old_id, moved.new_id), (3, 2, 3));
+    assert_eq!(anna.applied("prova", "a9").await.unwrap(), None);
+
+    // La base ricostruita non è la versione 3: non contiene il punto di Bruno.
+    let mut mine = base.clone();
+    add_point(&mut mine, 3, "di Anna");
+    let r = anna
+        .upload("prova", &sent(3, &mine, false, &mine, "a2"))
+        .await
+        .unwrap();
+    assert_eq!(
+        names(&r.project),
+        vec!["\"Alba Fucens\"", "\"di Bruno\"", "\"di Anna\""]
+    );
 }

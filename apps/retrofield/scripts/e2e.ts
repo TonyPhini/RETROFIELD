@@ -60,7 +60,8 @@ process.on('exit', stopAll);
 
 start('cargo', ['run', '-q', '-p', 'retrofield-server', '--', '--data', join(tmp, 'server'), '--port', '8787'], REPO);
 start('npx', ['vite', '--port', '5173', '--strictPort'], ROOT, true);
-await waitFor('http://127.0.0.1:8787/api/projects', 'sync server');
+const SERVER = 'http://127.0.0.1:8787';
+await waitFor(`${SERVER}/api/projects`, 'sync server');
 await waitFor(URL0, 'Vite');
 
 const browser = await puppeteer.launch({ executablePath: chrome(), headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'] });
@@ -79,11 +80,19 @@ p.on('console', (m) => {
 });
 // Sincronizzazione rallentata a comando; niente tile da internet (come in campo senza rete).
 let syncDelay = 0;
+/// La prossima sincronizzazione arriva al server, ma la risposta si perde per strada.
+let loseAnswer = false;
 await p.setRequestInterception(true);
 p.on('request', async (req) => {
   const u = req.url();
   if (/\/fonts\/|demotiles/.test(u)) fontRequests.push(u);
-  if (syncDelay && /\/api\/projects\/[^/]+\/sync$/.test(u)) await sleep(syncDelay);
+  const isSync = /\/api\/projects\/[^/]+\/sync$/.test(u);
+  if (syncDelay && isSync) await sleep(syncDelay);
+  if (loseAnswer && isSync) {
+    loseAnswer = false;
+    await fetch(u.replace(/^https?:\/\/[^/]+/, SERVER), { method: 'POST', headers: { 'content-type': 'application/json' }, body: req.postData() ?? (await req.fetchPostData()) });
+    return req.abort();
+  }
   if (/tile\.openstreetmap|arcgisonline|demotiles|googleapis|gstatic/.test(u)) return req.abort();
   req.continue();
 });
@@ -439,6 +448,77 @@ await step('sync: publish, a point added while syncing is kept, then everything 
   const dup = d.names.filter((n, i) => d.names.indexOf(n) !== i);
   check(d.edits === 0 && d.layers['Survey points'] === during && !dup.length, `after the second sync: edits ${d.edits}, points ${d.layers['Survey points']}/${during}, duplicates ${dup}`);
   await click('#d-cancel', 300);
+});
+
+await step('sync with a colleague: order kept, a lost answer doubles nothing, an open form is not lost', async () => {
+  const name = encodeURIComponent((await demo()).key.replace(/^srv:/, ''));
+  const latest = async () => (await fetch(`${SERVER}/api/projects/${name}`)).json() as Promise<{ version: number; project: any }>;
+  const points = (project: any) => {
+    const l = project.maps[0].layers.find((x: any) => x.name === 'Survey points');
+    const col = (n: string) => l.dataset.fields.findIndex((x: any) => x.name === n);
+    return { l, col, list: l.dataset.features.map((x: any) => ({ id: x.id as number, name: x.attrs[col('name')]?.Text as string })) as { id: number; name: string }[] };
+  };
+  const colleague = async (...names: string[]) => {
+    const { version, project } = await latest();
+    const { l, col } = points(project);
+    for (const n of names) {
+      const attrs = l.dataset.fields.map(() => 'Null');
+      attrs[col('name')] = { Text: n };
+      attrs[col('surveyor')] = { Text: 'Bruno' };
+      l.dataset.features.push({ id: Math.max(...l.dataset.features.map((x: any) => x.id)) + 1, geometry: { Point: { x: 12.4966, y: 41.9029 } }, attrs });
+    }
+    const res = await fetch(`${SERVER}/api/projects/${name}/sync`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ base_version: version, project }) });
+    check(res.ok, `colleague: ${await res.text()}`);
+  };
+  const add = async () => {
+    await click('#d-gps', 500);
+    await click('#d-add', 700);
+    return (await demo()).names.at(-1)!;
+  };
+  const once = (list: { name: string }[], names: string[], what: string) => {
+    for (const n of names) check(list.filter((x) => x.name === n).length === 1, `${what}: ${n} found ${list.filter((x) => x.name === n).length} times`);
+  };
+  await click('#btn-add', 700);
+  // Un punto del collega, tre miei: prendono altri numeri, ma restano nell'ordine di misura.
+  const mine = [await add(), await add(), await add()];
+  await colleague('BR1');
+  await click('#btn-sync', 2000);
+  let server = points((await latest()).project).list;
+  once(server, [...mine, 'BR1'], 'server');
+  const order = [...server].sort((a, b) => a.id - b.id).map((x) => x.name).filter((n) => mine.includes(n));
+  check(order.join() === mine.join(), `order ${order} instead of ${mine}`);
+  // La risposta si perde; il collega va avanti e io pure.
+  const lost = await add();
+  await colleague('BR2');
+  loseAnswer = true;
+  await click('#btn-sync', 2000);
+  check(!loseAnswer && /offline|unreachable/i.test(await toast()), `lost answer: ${await toast()}`);
+  await colleague('BR3');
+  const later = await add();
+  await click('#btn-sync', 2500);
+  check(/Synced: version/.test(await toast()), `after the lost answer: ${await toast()}`);
+  server = points((await latest()).project).list;
+  once(server, [...mine, lost, later, 'BR1', 'BR2', 'BR3'], 'server');
+  let d = await demo();
+  check(d.edits === 0 && d.names.length === server.length, `phone ${d.names.length} points and ${d.edits} edits, server ${server.length}`);
+  await click('#d-cancel', 300);
+  // La scheda aperta mentre arriva la risposta scrive sul progetto giusto.
+  await openTable('Structures');
+  await colleague('BR4');
+  syncDelay = 2000;
+  await click('#btn-sync', 200);
+  await click('#sheet [data-row]', 500);
+  const field = await ev(() => [...document.querySelectorAll<HTMLElement>('#feature-form label')].find((l) => /notes|description/i.test(l.innerText))?.getAttribute('for') ?? null);
+  check(field, `no text field in the form: ${await text('#feature-form')}`);
+  await sleep(3000);
+  syncDelay = 0;
+  await setValue(`#${field}`, 'written during the sync');
+  await ev(() => document.querySelector<HTMLFormElement>('#feature-form')!.requestSubmit());
+  await sleep(700);
+  d = await demo();
+  check(d.names.includes('BR4') && d.edits === 1, `the answer did not arrive: edits ${d.edits}`);
+  await click('#btn-sync', 2000);
+  check(JSON.stringify((await latest()).project).includes('written during the sync'), 'what was written in the form is lost');
 });
 
 await step('ruler tool: distance, area and Escape closes it', async () => {

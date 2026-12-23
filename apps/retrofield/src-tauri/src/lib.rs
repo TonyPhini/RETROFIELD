@@ -7,8 +7,8 @@ mod gnss;
 mod mbtiles;
 mod ntrip;
 
-use rgis_core::Project;
-use retrofield_sync::{AnyFolder, GoogleDrive, LocalFolder, Remote, SyncResult, WebDav};
+use retrofield_sync::{AnyFolder, GoogleDrive, LocalFolder, Remote, SyncResult, Upload, WebDav};
+use rgis_core::{Applied, Project};
 use serde::{Deserialize, Serialize};
 use tauri::ipc::{InvokeBody, Request};
 
@@ -103,17 +103,47 @@ async fn cloud_publish(
         .map_err(text)
 }
 
+/// Lo stesso oggetto `Upload` dell'interfaccia (`src/api.ts`).
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CloudUpload {
+    version: u32,
+    base: Project,
+    base_rebuilt: bool,
+    project: Project,
+    id: String,
+}
+
 #[tauri::command]
 async fn cloud_sync(
     folder: FolderConfig,
     author: String,
     name: String,
-    base_version: u32,
-    base: Project,
-    local: Project,
+    upload: CloudUpload,
 ) -> CmdResult<SyncResult> {
+    let upload = Upload {
+        base_version: upload.version,
+        base: &upload.base,
+        base_is_version: !upload.base_rebuilt,
+        local: &upload.project,
+        id: Some(&upload.id),
+    };
     remote(folder, author)?
-        .sync(&name, base_version, &base, &local)
+        .upload(&name, &upload)
+        .await
+        .map_err(text)
+}
+
+/// La ricevuta dell'invio `sync_id`, se è arrivato nella cartella.
+#[tauri::command]
+async fn cloud_applied(
+    folder: FolderConfig,
+    author: String,
+    name: String,
+    sync_id: String,
+) -> CmdResult<Option<Applied>> {
+    remote(folder, author)?
+        .applied(&name, &sync_id)
         .await
         .map_err(text)
 }
@@ -251,6 +281,7 @@ pub fn run() {
             cloud_latest,
             cloud_publish,
             cloud_sync,
+            cloud_applied,
             cloud_put_file,
             cloud_get_file,
             server_request,

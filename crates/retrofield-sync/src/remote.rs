@@ -24,8 +24,8 @@
 
 use std::time::Duration;
 
-use rgis_core::merge::Renumbered;
-use rgis_core::{diff, merge, Conflict, Project};
+use rgis_core::merge::{Renumbered, RenumberedLayer};
+use rgis_core::{diff, merge_with, Applied, Conflict, Project, Receipt, UsedIds};
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -55,6 +55,9 @@ pub struct VersionInfo {
     pub updated: usize,
     pub deleted: usize,
     pub settings_changed: bool,
+    /// L'invio che ha creato la versione (assente nelle versioni fatte fino alla 0.3.4).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sync: Option<Receipt>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -63,6 +66,8 @@ pub struct Meta {
     /// Il nome del progetto come lo mostra RustGIS.
     pub title: String,
     pub versions: Vec<VersionInfo>,
+    #[serde(default, skip_serializing_if = "UsedIds::is_empty")]
+    pub used_ids: UsedIds,
 }
 
 impl Meta {
@@ -83,8 +88,21 @@ pub struct SyncResult {
     pub project: Project,
     pub conflicts: Vec<Conflict>,
     pub renumbered: Vec<Renumbered>,
+    pub renumbered_layers: Vec<RenumberedLayer>,
     /// Falso se non c'era niente da caricare: si è solo scaricata l'ultima versione.
     pub created_version: bool,
+}
+
+/// Che cosa si invia: `local` è stato modificato partendo da `base`.
+pub struct Upload<'a> {
+    pub base_version: u32,
+    pub base: &'a Project,
+    /// Vero se `base` è la versione `base_version` così com'è; falso se il telefono l'ha
+    /// ricostruita dopo una sincronizzazione fatta mentre si continuava a misurare.
+    pub base_is_version: bool,
+    pub local: &'a Project,
+    /// Un identificativo diverso per ogni invio: vedi [`Remote::applied`].
+    pub id: Option<&'a str>,
 }
 
 /// I progetti in una cartella condivisa, visti da un utente su un dispositivo.
@@ -205,9 +223,12 @@ impl<F: Folder> Remote<F> {
             .map(|l| l.dataset.features.len())
             .sum();
         let version = self.create_version(name, 1, project).await?;
+        let mut used_ids = UsedIds::default();
+        used_ids.note(project);
         let meta = Meta {
             format: 1,
             title: project.name.clone(),
+            used_ids,
             versions: vec![VersionInfo {
                 version,
                 author: self.author.clone(),
@@ -216,6 +237,7 @@ impl<F: Folder> Remote<F> {
                 updated: 0,
                 deleted: 0,
                 settings_changed: true,
+                sync: None,
             }],
         };
         let created = self
@@ -329,13 +351,38 @@ impl<F: Folder> Remote<F> {
         base: &Project,
         local: &Project,
     ) -> Result<SyncResult> {
-        local.validate()?;
+        self.upload(
+            name,
+            &Upload {
+                base_version,
+                base,
+                base_is_version: true,
+                local,
+                id: None,
+            },
+        )
+        .await
+    }
+
+    /// La ricevuta dell'invio `id`, se è arrivato: la risposta può essersi persa per strada.
+    pub async fn applied(&self, name: &str, id: &str) -> Result<Option<Applied>> {
+        Ok(self.meta(name).await?.versions.into_iter().find_map(|v| {
+            let receipt = v.sync.filter(|r| r.id == id)?;
+            Some(Applied {
+                version: v.version,
+                receipt,
+            })
+        }))
+    }
+
+    pub async fn upload(&self, name: &str, sent: &Upload<'_>) -> Result<SyncResult> {
+        sent.local.validate()?;
         let meta = self.meta(name).await?;
-        if diff(base, local).is_empty() {
+        if diff(sent.base, sent.local).is_empty() {
             // Niente da caricare: si scarica l'ultima versione, senza lucchetto.
             let latest = meta.latest();
-            let project = if latest == base_version {
-                base.clone()
+            let project = if latest == sent.base_version && sent.base_is_version {
+                sent.base.clone()
             } else {
                 self.version(name, latest).await?
             };
@@ -344,12 +391,13 @@ impl<F: Folder> Remote<F> {
                 project,
                 conflicts: vec![],
                 renumbered: vec![],
+                renumbered_layers: vec![],
                 created_version: false,
             });
         }
         self.acquire(name).await?;
         let result = tokio::select! {
-            result = self.sync_locked(name, base_version, base, local) => result,
+            result = self.upload_locked(name, sent) => result,
             _ = self.keep_ticket(name) => unreachable!("non finisce mai"),
         };
         let released = self.release(name).await;
@@ -358,22 +406,19 @@ impl<F: Folder> Remote<F> {
         Ok(result)
     }
 
-    async fn sync_locked(
-        &self,
-        name: &str,
-        base_version: u32,
-        base: &Project,
-        local: &Project,
-    ) -> Result<SyncResult> {
+    async fn upload_locked(&self, name: &str, sent: &Upload<'_>) -> Result<SyncResult> {
         for _ in 0..WRITE_ATTEMPTS {
             // Riletta dopo aver preso il lucchetto: qualcuno può aver scritto nel frattempo.
             let (mut meta, seen) = self.look_meta(name).await?;
             let latest_version = meta.latest();
-            if base_version == 0 || base_version > latest_version {
-                return Err(Error::MissingVersion(base_version));
+            if sent.base_version == 0 || sent.base_version > latest_version {
+                return Err(Error::MissingVersion(sent.base_version));
             }
             let latest = self.version(name, latest_version).await?;
-            let outcome = merge(base, local, &latest);
+            for project in [sent.base, &latest] {
+                meta.used_ids.note(project);
+            }
+            let outcome = merge_with(sent.base, sent.local, &latest, &meta.used_ids);
             let applied = diff(&latest, &outcome.project);
             if applied.is_empty() {
                 return Ok(SyncResult {
@@ -381,6 +426,7 @@ impl<F: Folder> Remote<F> {
                     project: latest,
                     conflicts: outcome.conflicts,
                     renumbered: outcome.renumbered,
+                    renumbered_layers: outcome.renumbered_layers,
                     created_version: false,
                 });
             }
@@ -397,7 +443,9 @@ impl<F: Folder> Remote<F> {
                 updated,
                 deleted,
                 settings_changed: applied.settings_changed,
+                sync: sent.id.map(|id| outcome.receipt(id)),
             };
+            meta.used_ids.note(&outcome.project);
             meta.versions.push(info.clone());
             let written = self
                 .folder
@@ -422,6 +470,7 @@ impl<F: Folder> Remote<F> {
                     project: outcome.project,
                     conflicts: outcome.conflicts,
                     renumbered: outcome.renumbered,
+                    renumbered_layers: outcome.renumbered_layers,
                     created_version: true,
                 });
             }

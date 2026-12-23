@@ -14,7 +14,7 @@ pub mod webdav;
 
 pub use folder::{AnyFolder, Folder, LocalFolder, MemoryFolder, Seen};
 pub use gdrive::GoogleDrive;
-pub use remote::{Lock, Meta, Remote, SyncResult, VersionInfo};
+pub use remote::{Lock, Meta, Remote, SyncResult, Upload, VersionInfo};
 pub use webdav::WebDav;
 
 /// Client HTTP con limiti di tempo (WebDAV, Google Drive): con poca rete una connessione può

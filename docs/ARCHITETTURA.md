@@ -49,7 +49,12 @@ Il merge lo fa il server (`POST /api/projects/<nome>/sync`), così l'app non dev
 
 Regole, pensate per non perdere mai dati di campo:
 
-- due rilevatori che aggiungono elementi con lo stesso `id`: l'elemento locale prende un `id` nuovo;
+- due rilevatori che aggiungono elementi con lo stesso `id`: l'elemento locale prende un `id` nuovo,
+  e con lui tutti quelli misurati dopo, così l'ordine di misura (che è l'ordine delle linee
+  automatiche) resta quello. Il numero di un elemento cancellato non si riusa mai: la cronologia
+  tiene il più alto mai usato in ogni layer (`used_ids`), l'app guarda anche la copia di base;
+- due rilevatori che aggiungono un **layer** con lo stesso `id`: se nome e geometria sono gli stessi
+  è lo stesso layer, altrimenti quello locale prende un `id` nuovo;
 - stesso elemento modificato da tutti e due, ma su **campi diversi**: si tengono entrambe le modifiche;
 - stesso campo cambiato in due modi diversi: vince la versione remota, il valore locale finisce
   nell'elenco dei **conflitti** che l'app mostra per la revisione;
@@ -57,15 +62,29 @@ Regole, pensate per non perdere mai dati di campo:
 - impostazioni del progetto (simbologia, etichette, layer nuovi) fuse chiave per chiave; i layer
   sono abbinati per `id`;
 - modifiche fatte sul telefono **mentre la sincronizzazione è in corso** (un punto misurato
-  durante l'invio delle foto): la risposta non si applica, perché le cancellerebbe. L'app chiede
-  di sincronizzare di nuovo. Le modifiche già inviate si ritrovano uguali da tutte e due le parti
-  e non fanno conflitto; se intanto si è aperto un altro progetto, il risultato va al progetto
-  giusto (`ui/sync.ts`).
+  durante l'invio delle foto): la risposta non si applica, perché le cancellerebbe. L'app tiene la
+  ricevuta (sotto) e chiede di sincronizzare di nuovo; se intanto si è aperto un altro progetto, il
+  risultato va al progetto giusto (`ui/sync.ts`).
+
+**Ricevute.** Ogni invio ha un codice (`sync_id`) e resta salvato sul telefono, con la copia inviata,
+finché non arriva la risposta. Nella cronologia, accanto alla versione che ne è nata, il server (o la
+cartella) scrive la ricevuta: numeri nuovi dati a elementi e layer, e conflitti. Se la risposta si
+perde, alla sincronizzazione dopo l'app chiede la ricevuta: se c'è, rinumera la sua copia
+(`src/rebase.ts`) e manda solo il resto; senza, i punti già arrivati con un altro numero
+comparirebbero due volte. Il risultato entra negli **stessi oggetti** che l'app ha in mano
+(`adopt`): una scheda aperta mentre arriva la risposta salva sul progetto giusto.
+
+**Linee automatiche.** `Linework` si ricava dai punti: dopo ogni sincronizzazione l'app la rifà da
+tutti i punti, i conflitti su quel layer non si mostrano e, se le linee sono cambiate, resta una
+modifica da inviare. Due rilevatori con lo stesso codice e numero di linea fanno due linee
+(la chiave è codice + linea + campo `surveyor`).
 
 JavaScript scrive `16.0` come `16`: prima di confrontare, il core riporta i numeri della copia locale alla forma della base (`numbers.rs`), così un passaggio dall'app non sembra una modifica e il file resta identico per RustGIS.
 
 Gli attributi nel `.rgis` sono posizionali; il core li abbina sempre per **nome del campo**,
-quindi il merge regge anche se in ufficio si aggiunge o si riordina un campo.
+quindi il merge regge anche se in ufficio si aggiunge o si riordina un campo. Due campi aggiunti
+da due persone restano tutti e due; un valore scritto in un campo che intanto è stato tolto finisce
+fra i conflitti.
 
 Con la **cartella cloud** non c'è un server che fa da arbitro: il merge lo fa il dispositivo
 (stesso `rgis-core`) e un biglietto per dispositivo evita che due scrivano insieme.
@@ -94,8 +113,8 @@ rinnova ogni 30 s finché dura il caricamento; uno più vecchio di 2 minuti è d
 interrotto e si toglie. Per i casi che restano (orologi sbagliati, un telefono creduto spento) una
 versione non ne sovrascrive mai un'altra e `project.json` si scrive solo se è ancora quello letto
 (`If-Match` sui WebDAV che danno un ETag, confronto subito prima negli altri), altrimenti si
-rifonde. ⚠️ Le app fino alla 0.3.4 usano ancora `retrofield.lock` e non vedono i biglietti: su una
-cartella condivisa vanno aggiornati tutti i telefoni.
+rifonde. ⚠️ Le app fino alla 0.3.4 usano ancora `retrofield.lock`, non vedono i biglietti e, quando
+riscrivono `project.json`, tolgono ricevute e numeri usati: telefoni e server vanno aggiornati tutti insieme.
 
 Prima di caricare, il progetto locale viene controllato (`Project::validate`): se un layer
 ha due elementi con lo stesso id la sincronizzazione si ferma, perché il confronto per id
@@ -171,7 +190,8 @@ POST /api/projects/<nome>                 carica un .rgis (versione 1)
 GET  /api/projects/<nome>                 ultima versione
 GET  /api/projects/<nome>/versions        cronologia (autore, ora, +aggiunti ~modificati -cancellati)
 GET  /api/projects/<nome>/versions/<n>    una versione
-POST /api/projects/<nome>/sync            {base_version, project} → versione fusa + conflitti
+POST /api/projects/<nome>/sync            {base_version, project, sync_id, base?} → versione fusa + conflitti
+GET  /api/projects/<nome>/sync/<id>       ricevuta di un invio (404 se non è arrivato)
 PUT/GET /api/projects/<nome>/files/<percorso>   foto e allegati
 ```
 
@@ -209,8 +229,8 @@ telefono.
   `RUSTGIS_CLI` impostata, li fa aprire e risalvare alla CLI di RustGIS controllando che non
   cambi niente (fatto con la CLI di RustGIS 0.5.0, novembre 2026).
 
-Da sapere: se due persone aggiungono un layer nello stesso momento, il merge li abbina per id e
-uno dei due può finire nei conflitti (succede solo per le modifiche di struttura, non per i dati).
+Da sapere: due persone che aggiungono nello stesso momento un layer con **lo stesso nome** e la
+stessa geometria ma campi diversi finiscono sullo stesso layer; i campi in più si aggiungono.
 
 ## App (versione 0.3.4)
 

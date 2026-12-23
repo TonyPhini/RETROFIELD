@@ -383,6 +383,8 @@ export function openForm(layerId: number, fid: number | null, geometry?: unknown
       toast((err as Error).message);
       return;
     }
+    // Una sincronizzazione finita mentre la scheda era aperta può aver cambiato i campi del layer.
+    if (layer.dataset.fields !== fields) attrs = layer.dataset.fields.map((f) => attrs[fields.findIndex((x) => x.name === f.name)] ?? 'Null');
     saving = true;
     // Le foto che la scheda salvata cita restano (anche più foto separate da `;`).
     keep = attrs

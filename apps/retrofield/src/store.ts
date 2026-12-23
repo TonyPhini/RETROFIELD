@@ -1,7 +1,7 @@
 // Archivio offline nel browser (IndexedDB): progetti scaricati con la loro base e le foto
 // non ancora caricate. Nell'app Tauri lo stesso ruolo lo avrà il disco del telefono.
 
-import type { Conflict, Mode } from './api';
+import type { Conflict, Mode, Receipt } from './api';
 import type { Project } from './rgis';
 
 export interface LocalProject {
@@ -17,6 +17,12 @@ export interface LocalProject {
   local: Project;
   /// Modifiche fatte dall'ultima sincronizzazione.
   edits: number;
+  /// Vero se `base` non è una versione del server così com'è, ma la copia inviata con i numeri
+  /// nuovi (si è continuato a misurare durante la sincronizzazione).
+  baseRebuilt?: boolean;
+  /// L'ultimo invio, finché il risultato non è stato messo nella copia locale. Si salva prima di
+  /// inviare: se la risposta si perde (o l'app si chiude) si chiede al server se è arrivato.
+  pending?: { id: string; sent: Project; edits: number; receipt?: Receipt };
   /// Conflitti delle ultime sincronizzazioni, da rivedere.
   conflicts?: (Conflict & { version: number })[];
   updated: number;

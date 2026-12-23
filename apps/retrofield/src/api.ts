@@ -5,6 +5,7 @@
 
 import { allowLocalNetwork, invoke } from './invoke';
 
+import type { Renumbering } from './rebase';
 import type { Project } from './rgis';
 import { getSecret, SECRET, secureStorage, setSecret } from './secrets';
 
@@ -40,12 +41,27 @@ export interface Conflict {
   theirs: unknown;
 }
 
-export interface SyncResult {
+/// Come è finito un invio: la versione creata, i numeri cambiati, i conflitti.
+export interface Receipt extends Renumbering {
   version: number;
+  conflicts?: Conflict[];
+}
+
+export interface SyncResult extends Receipt {
   project: Project;
   conflicts: Conflict[];
-  renumbered: { map: number; layer: number; old_id: number; new_id: number }[];
   created_version: boolean;
+  /// Lo stesso mandato con l'invio, se chi risponde dà le ricevute (non i server fino alla 0.3.4).
+  sync_id?: string;
+}
+
+export interface Upload {
+  version: number;
+  base: Project;
+  /// Vero se `base` non è la versione `version` così com'è (LocalProject.baseRebuilt).
+  baseRebuilt: boolean;
+  project: Project;
+  id: string;
 }
 
 /// Vero dentro l'app Tauri (iPhone, Android, desktop), falso nel browser.
@@ -169,9 +185,18 @@ const server = {
   create: async (name: string, p: Project) => {
     await call<{ version: number }>('POST', `/projects/${enc(name)}`, JSON.stringify(p));
   },
-  // Il server tiene già la versione di partenza: `base` non serve.
-  sync: (name: string, base_version: number, _base: Project, project: Project) =>
-    call<SyncResult>('POST', `/projects/${enc(name)}/sync`, JSON.stringify({ base_version, project })),
+  // Il server tiene già la versione di partenza: `base` serve solo se è stata ricostruita.
+  sync: (name: string, u: Upload) =>
+    call<SyncResult>('POST', `/projects/${enc(name)}/sync`, JSON.stringify({ base_version: u.version, project: u.project, sync_id: u.id, ...(u.baseRebuilt ? { base: u.base } : {}) })),
+  /// La ricevuta di un invio, null se non è arrivato (o se il server non dà le ricevute).
+  applied: async (name: string, id: string): Promise<Receipt | null> => {
+    try {
+      return await call<Receipt | null>('GET', `/projects/${enc(name)}/sync/${enc(id)}`);
+    } catch (e) {
+      if (/\b40[45]\b|not found/i.test((e as Error).message)) return null;
+      throw e;
+    }
+  },
   putFile: (name: string, path: string, blob: Blob) =>
     call<void>('PUT', `/projects/${enc(name)}/files/${encPath(path)}`, blob, false),
   getFile: async (name: string, path: string) =>
@@ -206,8 +231,11 @@ const cloud = {
   create: async (name: string, project: Project) => {
     await native<number>('cloud_publish', { ...folderArgs(), name, project });
   },
-  sync: (name: string, baseVersion: number, base: Project, local: Project) =>
-    native<SyncResult>('cloud_sync', { ...folderArgs(), name, baseVersion, base, local }),
+  sync: async (name: string, u: Upload): Promise<SyncResult> => ({
+    ...(await native<SyncResult>('cloud_sync', { ...folderArgs(), name, upload: u })),
+    sync_id: u.id,
+  }),
+  applied: (name: string, id: string) => native<Receipt | null>('cloud_applied', { ...folderArgs(), name, syncId: id }),
   putFile: async (name: string, path: string, blob: Blob) => {
     const { folder, author } = folderArgs();
     // Le intestazioni accettano solo ASCII: i valori viaggiano codificati.

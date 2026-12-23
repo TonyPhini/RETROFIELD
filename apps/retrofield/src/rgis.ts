@@ -137,8 +137,21 @@ export function fieldLabel(f: Field): string {
   return f.alias || f.name;
 }
 
+/// Il layer com'era all'ultima sincronizzazione (lo dice ui/state.ts).
+let syncedLayer: (id: number) => Layer | undefined = () => undefined;
+export const setSyncedLayer = (f: typeof syncedLayer) => {
+  syncedLayer = f;
+};
+const highest = (layer: Layer | undefined) => layer?.dataset.features.reduce((m, f) => Math.max(m, f.id), 0) ?? 0;
+/// La copia sincronizzata non cambia: il suo numero più alto si cerca una volta sola.
+const syncedHighest = new WeakMap<Layer, number>();
+
+/// L'id di un elemento nuovo. Quello di un punto già sincronizzato e poi cancellato non si
+/// riusa: alla sincronizzazione il punto nuovo sembrerebbe quello vecchio, modificato.
 export function nextFeatureId(layer: Layer): number {
-  return layer.dataset.features.reduce((m, f) => Math.max(m, f.id), 0) + 1;
+  const synced = syncedLayer(layer.id);
+  if (synced && !syncedHighest.has(synced)) syncedHighest.set(synced, highest(synced));
+  return Math.max(highest(layer), (synced && syncedHighest.get(synced)) ?? 0) + 1;
 }
 
 // --- simbologia ------------------------------------------------------------

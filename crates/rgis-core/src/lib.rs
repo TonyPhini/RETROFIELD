@@ -11,7 +11,7 @@ pub mod model;
 pub mod numbers;
 
 pub use diff::{diff, Change, ChangeSet, FeatureRecord};
-pub use merge::{merge, Conflict, MergeOutcome};
+pub use merge::{merge, merge_with, Applied, Conflict, MergeOutcome, Receipt, UsedIds};
 pub use model::{AttrValue, Dataset, Feature, Field, Layer, Map, Project};
 
 use std::path::Path;

@@ -1,5 +1,5 @@
 use rgis_core::merge::ConflictKind;
-use rgis_core::{diff, merge, AttrValue, Project};
+use rgis_core::{diff, merge, merge_with, AttrValue, Project, UsedIds};
 use serde_json::json;
 
 /// Progetto minimo con la stessa struttura dei `.rgis` di RustGIS 0.2.
@@ -243,4 +243,193 @@ fn duplicate_ids_are_rejected_before_sync() {
     add_point(&mut p, 2, "Doppione di Sutri");
     let err = p.validate().unwrap_err().to_string();
     assert!(err.contains("Siti") && err.contains("id 2"), "{err}");
+}
+
+/// Le linee automatiche uniscono i punti in ordine di id: se uno solo dei punti nuovi cambiasse
+/// numero, il muro passerebbe prima dal terzo punto.
+#[test]
+fn new_points_keep_their_order_when_renumbered() {
+    let base = project();
+    let (mut ours, mut theirs) = (base.clone(), base.clone());
+    for (id, name) in [(3, "M1"), (4, "M2"), (5, "M3")] {
+        add_point(&mut ours, id, name);
+    }
+    add_point(&mut theirs, 3, "T1");
+    let out = merge(&base, &ours, &theirs);
+    let mut mine: Vec<(u64, String)> = out.project.maps[0].layers[0]
+        .dataset
+        .features
+        .iter()
+        .map(|f| (f.id, f.attrs[0].to_string().replace('"', "")))
+        .filter(|(_, name)| name.starts_with('M'))
+        .collect();
+    mine.sort();
+    let names: Vec<&str> = mine.iter().map(|(_, n)| n.as_str()).collect();
+    assert_eq!(names, vec!["M1", "M2", "M3"], "{mine:?}");
+}
+
+/// Due rilevatori senza rete aggiungono ognuno un layer: stesso id, layer diversi.
+#[test]
+fn two_new_layers_with_the_same_id_stay_two() {
+    let base = project();
+    let with_layer = |name: &str, geometry: &str, point: &str| {
+        let mut p = base.clone();
+        let mut l = p.maps[0].layers[0].clone();
+        l.id = 2;
+        l.name = name.into();
+        l.dataset.geometry_type = geometry.into();
+        l.dataset.features.truncate(1);
+        l.dataset.features[0].attrs[0] = AttrValue::text(point);
+        p.maps[0].layers.insert(0, l);
+        p.maps[0].extra.insert("next_layer_id".into(), 3.into());
+        p
+    };
+    let ours = with_layer("Tombe", "Point", "T1");
+    let theirs = with_layer("Sondaggi", "Point", "S1");
+    let out = merge(&base, &ours, &theirs);
+    assert!(out.conflicts.is_empty(), "{:?}", out.conflicts);
+    let mut layers: Vec<(u64, &str, String)> = out.project.maps[0]
+        .layers
+        .iter()
+        .map(|l| {
+            (
+                l.id,
+                &l.name[..],
+                l.dataset.features[0].attrs[0].to_string(),
+            )
+        })
+        .collect();
+    layers.sort();
+    assert_eq!(
+        layers,
+        vec![
+            (1, "Siti", "\"Alba Fucens\"".into()),
+            (2, "Sondaggi", "\"S1\"".into()),
+            (3, "Tombe", "\"T1\"".into())
+        ]
+    );
+    let moved = &out.renumbered_layers[0];
+    assert_eq!((moved.old_id, moved.new_id), (2, 3));
+    assert_eq!(out.project.maps[0].extra["next_layer_id"], 4);
+
+    // Lo stesso layer aggiunto da tutti e due (l'app crea «Linework» da sola) resta uno.
+    let out = merge(
+        &base,
+        &with_layer("Linework", "Polyline", "A"),
+        &with_layer("Linework", "Polyline", "B"),
+    );
+    assert!(out.renumbered_layers.is_empty());
+    assert_eq!(out.project.maps[0].layers.len(), 2);
+    let l = out.project.layer(0, 2).unwrap();
+    assert_eq!(l.dataset.features.len(), 2, "gli elementi di tutti e due");
+
+    // Stesso nome ma un campo in più da una parte: un layer solo, con il campo e il suo valore.
+    let mut ours = with_layer("Tombe", "Point", "T1");
+    let ds = &mut ours.maps[0].layers[0].dataset;
+    let mut depth = ds.fields[1].clone();
+    depth.name = "profondita".into();
+    ds.fields.push(depth);
+    ds.features[0].attrs.push(AttrValue::float(1.5));
+    let out = merge(&base, &ours, &with_layer("Tombe", "Point", "T2"));
+    let ds = &out.project.layer(0, 2).unwrap().dataset;
+    let i = ds.field_index("profondita").expect("il campo in più");
+    let mut rows: Vec<(String, String)> = ds
+        .features
+        .iter()
+        .map(|f| (f.attrs[0].to_string(), f.attrs[i].to_string()))
+        .collect();
+    rows.sort();
+    assert_eq!(rows.len(), 2);
+    assert!(
+        rows[0].0.contains("T1") && rows[0].1.contains("1.5"),
+        "{rows:?}"
+    );
+}
+
+/// Il punto 2 è stato cancellato e la cancellazione è già sincronizzata: chi scarica il progetto
+/// adesso non lo vede e ne riuserebbe il numero, ma un collega ha ancora il vecchio 2 e lo cambia.
+#[test]
+fn a_deleted_number_is_not_used_again() {
+    let v1 = project();
+    let mut v2 = v1.clone();
+    layer(&mut v2).dataset.features.retain(|f| f.id != 2);
+    let mut used = UsedIds::default();
+    used.note(&v1);
+    used.note(&v2);
+
+    let mut new = v2.clone();
+    add_point(&mut new, 2, "Nuovo");
+    let v3 = merge_with(&v2, &new, &v2, &used);
+    assert_eq!(attr(&v3.project, 3, "nome"), AttrValue::text("Nuovo"));
+
+    let mut colleague = v1.clone();
+    layer(&mut colleague).dataset.features[1].attrs[1] = AttrValue::float(291.0);
+    let v4 = merge_with(&v1, &colleague, &v3.project, &used).project;
+    assert_eq!(attr(&v4, 3, "quota"), AttrValue::NULL);
+    assert_eq!(attr(&v4, 2, "quota"), AttrValue::float(291.0));
+}
+
+/// In ufficio si aggiunge un campo al layer, in campo un altro: restano tutti e due, con i valori.
+#[test]
+fn two_new_fields_are_both_kept_with_their_values() {
+    let base = project();
+    let with_field = |name: &str, value: f64| {
+        let mut p = base.clone();
+        let ds = &mut layer(&mut p).dataset;
+        let mut field = ds.fields[1].clone();
+        field.name = name.into();
+        ds.fields.push(field);
+        for f in &mut ds.features {
+            f.attrs.push(AttrValue::float(value));
+        }
+        p
+    };
+    let (ours, theirs) = (with_field("profondita", 1.5), with_field("larghezza", 0.8));
+    let out = merge(&base, &ours, &theirs);
+    assert!(out.conflicts.is_empty(), "{:?}", out.conflicts);
+    for id in [1, 2] {
+        assert_eq!(attr(&out.project, id, "profondita"), AttrValue::float(1.5));
+        assert_eq!(attr(&out.project, id, "larghezza"), AttrValue::float(0.8));
+    }
+
+    // Lo stesso campo aggiunto da tutti e due è uno solo; un campo tolto da una parte resta tolto.
+    let mut ours = with_field("profondita", 1.5);
+    let ds = &mut layer(&mut ours).dataset;
+    ds.fields.remove(1);
+    ds.features.iter_mut().for_each(|f| drop(f.attrs.remove(1)));
+    let out = merge(&base, &ours, &with_field("profondita", 1.5));
+    let names: Vec<&str> = (out.project.maps[0].layers[0].dataset.fields.iter())
+        .map(|f| &f.name[..])
+        .collect();
+    assert_eq!(names, ["nome", "profondita"]);
+    assert_eq!(attr(&out.project, 1, "profondita"), AttrValue::float(1.5));
+}
+
+/// Un campo tolto in ufficio mentre in campo ci si scrive: il valore finisce fra i conflitti.
+#[test]
+fn a_value_written_in_a_removed_field_is_reported() {
+    let base = project();
+    let mut ours = base.clone();
+    // Un valore cambiato, uno scritto dov'era vuoto, un punto nuovo.
+    layer(&mut ours).dataset.features[0].attrs[1] = AttrValue::float(951.0);
+    layer(&mut ours).dataset.features[1].attrs[1] = AttrValue::float(291.0);
+    add_point(&mut ours, 3, "Nuovo");
+    layer(&mut ours).dataset.features[2].attrs[1] = AttrValue::float(12.0);
+    let mut theirs = base.clone();
+    let ds = &mut layer(&mut theirs).dataset;
+    ds.fields.remove(1);
+    ds.features.iter_mut().for_each(|f| drop(f.attrs.remove(1)));
+    let out = merge(&base, &ours, &theirs);
+    assert_eq!(out.project.maps[0].layers[0].dataset.fields.len(), 1);
+    let found: Vec<String> = (out.conflicts.iter())
+        .map(|c| format!("{} {}", c.path, c.ours))
+        .collect();
+    assert_eq!(found.len(), 3, "{found:?}");
+    for (id, value) in [(1, "951"), (2, "291"), (3, "12")] {
+        let path = format!("features[id={id}].quota");
+        assert!(
+            found.iter().any(|c| c.contains(&path) && c.contains(value)),
+            "{found:?}"
+        );
+    }
 }

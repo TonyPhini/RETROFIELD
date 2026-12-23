@@ -10,7 +10,7 @@ use std::path::{Component, Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use anyhow::{bail, Context, Result};
-use rgis_core::{diff, merge, Conflict, Project};
+use rgis_core::{diff, merge_with, Applied, Conflict, Project, Receipt, UsedIds};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -23,11 +23,16 @@ pub struct VersionInfo {
     pub updated: usize,
     pub deleted: usize,
     pub settings_changed: bool,
+    /// L'invio che ha creato la versione (assente nelle versioni fatte fino alla 0.3.4).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sync: Option<Receipt>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Meta {
     pub versions: Vec<VersionInfo>,
+    #[serde(default, skip_serializing_if = "UsedIds::is_empty")]
+    pub used_ids: UsedIds,
 }
 
 impl Meta {
@@ -56,8 +61,22 @@ pub struct SyncResult {
     pub project: Project,
     pub conflicts: Vec<Conflict>,
     pub renumbered: Vec<rgis_core::merge::Renumbered>,
+    pub renumbered_layers: Vec<rgis_core::merge::RenumberedLayer>,
     /// Falso se le modifiche locali erano vuote: nessuna versione nuova.
     pub created_version: bool,
+    /// Lo stesso ricevuto con l'invio: dice all'app che questo server dà le ricevute e accetta
+    /// una base ricostruita.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sync_id: Option<String>,
+}
+
+/// Quello che accompagna un invio, dalle app dopo la 0.3.4.
+#[derive(Default)]
+pub struct Sent<'a> {
+    /// Un identificativo diverso per ogni invio.
+    pub id: Option<&'a str>,
+    /// La base, se il telefono l'ha ricostruita; altrimenti è la versione conservata qui.
+    pub base: Option<&'a Project>,
 }
 
 pub struct Store {
@@ -153,6 +172,7 @@ impl Store {
         std::fs::create_dir_all(&dir)?;
         project.save(Self::version_path(&dir, info.version))?;
         meta.versions.push(info);
+        meta.used_ids.note(project);
         let tmp = dir.join("meta.json.tmp");
         std::fs::write(&tmp, serde_json::to_vec_pretty(meta)?)?;
         std::fs::rename(tmp, dir.join("meta.json"))?;
@@ -184,9 +204,21 @@ impl Store {
                 updated: 0,
                 deleted: 0,
                 settings_changed: true,
+                sync: None,
             },
         )?;
         Ok(1)
+    }
+
+    /// La ricevuta dell'invio `id`, se è arrivato: la risposta può essersi persa per strada.
+    pub fn applied(&self, name: &str, id: &str) -> Result<Option<Applied>> {
+        Ok(self.meta(name)?.versions.into_iter().find_map(|v| {
+            let receipt = v.sync.filter(|r| r.id == id)?;
+            Some(Applied {
+                version: v.version,
+                receipt,
+            })
+        }))
     }
 
     /// Sincronizzazione: `local` è stato modificato partendo dalla versione `base`.
@@ -198,6 +230,7 @@ impl Store {
         base_version: u32,
         local: &Project,
         author: &str,
+        sent: Sent<'_>,
     ) -> Result<SyncResult> {
         local.validate()?;
         let mut meta = self.meta(name)?;
@@ -205,7 +238,11 @@ impl Store {
         if base_version == 0 || base_version > latest_version {
             bail!("base version {base_version} not found (latest: {latest_version})");
         }
-        let base = self.version(name, base_version)?;
+        let base = match sent.base {
+            Some(base) => base.clone(),
+            None => self.version(name, base_version)?,
+        };
+        let sync_id = sent.id.map(String::from);
         let latest = self.version(name, latest_version)?;
 
         let local_changes = diff(&base, local);
@@ -215,11 +252,15 @@ impl Store {
                 project: latest,
                 conflicts: vec![],
                 renumbered: vec![],
+                renumbered_layers: vec![],
                 created_version: false,
+                sync_id,
             });
         }
 
-        let outcome = merge(&base, local, &latest);
+        meta.used_ids.note(&base);
+        meta.used_ids.note(&latest);
+        let outcome = merge_with(&base, local, &latest, &meta.used_ids);
         let applied = diff(&latest, &outcome.project);
         if applied.is_empty() {
             // Le modifiche locali c'erano già tutte (o hanno perso tutti i conflitti).
@@ -228,7 +269,9 @@ impl Store {
                 project: latest,
                 conflicts: outcome.conflicts,
                 renumbered: outcome.renumbered,
+                renumbered_layers: outcome.renumbered_layers,
                 created_version: false,
+                sync_id,
             });
         }
         let (added, updated, deleted) = applied.count();
@@ -245,6 +288,7 @@ impl Store {
                 updated,
                 deleted,
                 settings_changed: applied.settings_changed,
+                sync: sent.id.map(|id| outcome.receipt(id)),
             },
         )?;
         Ok(SyncResult {
@@ -252,7 +296,9 @@ impl Store {
             project: outcome.project,
             conflicts: outcome.conflicts,
             renumbered: outcome.renumbered,
+            renumbered_layers: outcome.renumbered_layers,
             created_version: true,
+            sync_id,
         })
     }
 
@@ -391,7 +437,12 @@ mod tests {
             .dataset
             .features
             .iter()
-            .map(|f| serde_json::to_value(&f.attrs[0]).unwrap()["Text"].as_str().unwrap_or("").to_string())
+            .map(|f| {
+                serde_json::to_value(&f.attrs[0]).unwrap()["Text"]
+                    .as_str()
+                    .unwrap_or("")
+                    .to_string()
+            })
             .collect()
     }
 
@@ -402,8 +453,14 @@ mod tests {
         assert!(s.exists("scavo"));
         let list = s.list().unwrap();
         assert_eq!(list.len(), 1);
-        assert_eq!((list[0].title.as_str(), list[0].version), ("Scavo prova", 1));
-        assert!(s.create("scavo", &project(), "tony").is_err(), "same name twice");
+        assert_eq!(
+            (list[0].title.as_str(), list[0].version),
+            ("Scavo prova", 1)
+        );
+        assert!(
+            s.create("scavo", &project(), "tony").is_err(),
+            "same name twice"
+        );
         assert_eq!(s.meta("scavo").unwrap().versions[0].author, "tony");
         std::fs::remove_dir_all(dir).ok();
     }
@@ -416,8 +473,18 @@ mod tests {
         }
         assert!(valid_name("Scavo 2026_v.1"));
         s.create("scavo", &project(), "tony").unwrap();
-        for bad in ["", "../meta.json", "/etc/passwd", "foto/../../x", ".git/config", "foto/.nascosto"] {
-            assert!(s.file_path("scavo", bad).is_err(), "{bad:?} accepted as a file path");
+        for bad in [
+            "",
+            "../meta.json",
+            "/etc/passwd",
+            "foto/../../x",
+            ".git/config",
+            "foto/.nascosto",
+        ] {
+            assert!(
+                s.file_path("scavo", bad).is_err(),
+                "{bad:?} accepted as a file path"
+            );
         }
         let ok = s.file_path("scavo", "foto/1_123.jpg").unwrap();
         assert!(ok.starts_with(dir.join("projects").join("scavo").join("files")));
@@ -428,7 +495,9 @@ mod tests {
     fn sync_without_changes_makes_no_version() {
         let (s, dir) = store();
         s.create("scavo", &project(), "tony").unwrap();
-        let r = s.sync("scavo", 1, &project(), "tony").unwrap();
+        let r = s
+            .sync("scavo", 1, &project(), "tony", Sent::default())
+            .unwrap();
         assert!(!r.created_version);
         assert_eq!(r.version, 1);
         std::fs::remove_dir_all(dir).ok();
@@ -443,16 +512,16 @@ mod tests {
         add(&mut a, 3, "A3");
         let mut b = project();
         add(&mut b, 3, "B3");
-        let ra = s.sync("scavo", 1, &a, "anna").unwrap();
+        let ra = s.sync("scavo", 1, &a, "anna", Sent::default()).unwrap();
         assert_eq!((ra.version, ra.created_version), (2, true));
-        let rb = s.sync("scavo", 1, &b, "bruno").unwrap();
+        let rb = s.sync("scavo", 1, &b, "bruno", Sent::default()).unwrap();
         assert_eq!(rb.version, 3);
         assert_eq!(rb.renumbered.len(), 1, "B's point renumbered");
         let mut got = names(&rb.project);
         got.sort();
         assert_eq!(got, ["A3", "B3", "P1", "P2"]);
         // Lo stesso invio ripetuto (risposta persa per strada) non duplica nulla.
-        let again = s.sync("scavo", 1, &a, "anna").unwrap();
+        let again = s.sync("scavo", 1, &a, "anna", Sent::default()).unwrap();
         assert!(!again.created_version);
         assert_eq!(names(&s.latest("scavo").unwrap().1).len(), 4);
         std::fs::remove_dir_all(dir).ok();
@@ -466,11 +535,12 @@ mod tests {
         a.maps[0].layers[0].dataset.features[0].attrs[1] = AttrValue::text("muro");
         let mut b = project();
         b.maps[0].layers[0].dataset.features[0].attrs[1] = AttrValue::text("crollo");
-        s.sync("scavo", 1, &a, "anna").unwrap();
-        let rb = s.sync("scavo", 1, &b, "bruno").unwrap();
+        s.sync("scavo", 1, &a, "anna", Sent::default()).unwrap();
+        let rb = s.sync("scavo", 1, &b, "bruno", Sent::default()).unwrap();
         assert_eq!(rb.conflicts.len(), 1);
         assert_eq!(rb.conflicts[0].kind, ConflictKind::BothEdited);
-        let note = serde_json::to_value(&rb.project.maps[0].layers[0].dataset.features[0].attrs[1]).unwrap();
+        let note = serde_json::to_value(&rb.project.maps[0].layers[0].dataset.features[0].attrs[1])
+            .unwrap();
         assert_eq!(note["Text"], "muro", "the first value sent is kept");
         std::fs::remove_dir_all(dir).ok();
     }
@@ -479,9 +549,15 @@ mod tests {
     fn unknown_base_version_is_refused() {
         let (s, dir) = store();
         s.create("scavo", &project(), "tony").unwrap();
-        assert!(s.sync("scavo", 0, &project(), "tony").is_err());
-        assert!(s.sync("scavo", 9, &project(), "tony").is_err());
-        assert!(s.sync("missing", 1, &project(), "tony").is_err());
+        assert!(s
+            .sync("scavo", 0, &project(), "tony", Sent::default())
+            .is_err());
+        assert!(s
+            .sync("scavo", 9, &project(), "tony", Sent::default())
+            .is_err());
+        assert!(s
+            .sync("missing", 1, &project(), "tony", Sent::default())
+            .is_err());
         std::fs::remove_dir_all(dir).ok();
     }
 
@@ -491,7 +567,7 @@ mod tests {
         s.create("scavo", &project(), "tony").unwrap();
         let mut p2 = project();
         add(&mut p2, 3, "P3");
-        let r = s.sync("scavo", 1, &p2, "tony").unwrap();
+        let r = s.sync("scavo", 1, &p2, "tony", Sent::default()).unwrap();
         assert_eq!(r.version, 2);
 
         let diff_val = s.diff_versions("scavo", 1, 2).unwrap();
@@ -509,5 +585,61 @@ mod tests {
         assert_eq!(files[0].path, "foto/1_test.jpg");
         assert_eq!(files[0].size, 9);
         std::fs::remove_dir_all(dir).ok();
+    }
+
+    /// La risposta si perde, intanto un collega aggiunge un punto e il telefono riprova: con la
+    /// ricevuta sa che cosa è già arrivato e con quale numero, e invia solo il resto.
+    #[test]
+    fn a_lost_answer_does_not_double_the_points() {
+        let (s, dir) = store();
+        let with_point = |p: &Project, id, name: &str| {
+            let mut p = p.clone();
+            add(&mut p, id, name);
+            p
+        };
+        s.create("scavo", &project(), "tony").unwrap();
+        let colleague = with_point(&project(), 3, "di Bruno");
+        s.sync("scavo", 1, &colleague, "bruno", Sent::default())
+            .unwrap();
+
+        let mine = with_point(&project(), 3, "di Anna");
+        let id = Sent {
+            id: Some("a1"),
+            base: None,
+        };
+        // Questa risposta non arriva mai al telefono.
+        let lost = s.sync("scavo", 1, &mine, "anna", id).unwrap();
+        s.sync(
+            "scavo",
+            lost.version,
+            &with_point(&lost.project, 5, "ancora Bruno"),
+            "bruno",
+            Sent::default(),
+        )
+        .unwrap();
+
+        let receipt = s.applied("scavo", "a1").unwrap().unwrap();
+        assert_eq!(receipt.version, lost.version);
+        let moved = &receipt.receipt.renumbered[0];
+        assert_eq!((moved.old_id, moved.new_id), (3, 4));
+        assert_eq!(s.applied("scavo", "mai arrivato").unwrap(), None);
+
+        // Il telefono rimette a posto i numeri e invia il punto misurato dopo.
+        let base = with_point(&project(), 4, "di Anna");
+        let local = with_point(&base, 5, "nuovo di Anna");
+        let sent = Sent {
+            id: Some("a2"),
+            base: Some(&base),
+        };
+        let r = s
+            .sync("scavo", receipt.version, &local, "anna", sent)
+            .unwrap();
+        assert!(r.conflicts.is_empty(), "{:?}", r.conflicts);
+        assert_eq!(r.sync_id.as_deref(), Some("a2"));
+        assert_eq!(
+            names(&r.project)[2..],
+            ["di Bruno", "di Anna", "ancora Bruno", "nuovo di Anna"]
+        );
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

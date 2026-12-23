@@ -1,4 +1,6 @@
-import { api, apiFor, loadSettings, type Conflict, type SyncResult } from '../api';
+import { api, apiFor, loadSettings, type Client, type Conflict, type SyncResult } from '../api';
+import { TOPO } from '../newproject';
+import { adopt, renumber, renumbering, type Renumbering } from '../rebase';
 import { files, projects, type LocalProject } from '../store';
 
 import { sendErrorReport } from './autoreport';
@@ -7,7 +9,8 @@ import { persist } from './form';
 import { renderProject, updateHeader } from './layers';
 import { clone, remoteKey, showProjects } from './projects';
 import { ask, closeSheet, openSheet, toast } from './sheet';
-import { activeMap, current, setState } from './state';
+import { activeMap, current, mode, selected, setState } from './state';
+import { redrawLinework } from './survey';
 
 // --- sincronizzazione ------------------------------------------------------
 
@@ -26,17 +29,27 @@ export async function sync() {
   syncing = true;
   $('#btn-sync').classList.add('spinning');
   try {
-    const client = apiFor(p.server.mode ?? 'server');
-    const left = await uploadPhotos(client, p.server.name, p.key);
-    // Le modifiche fatte mentre si aspetta la risposta non sono nel progetto inviato: il
-    // risultato non va applicato sopra di loro (le cancellerebbe).
-    const sentEdits = p.edits;
-    const res = await client.sync(p.server.name, p.server.version, p.base, p.local);
+    const { name, mode } = p.server;
+    const client = apiFor(mode ?? 'server');
+    await settle(client, p);
+    const left = await uploadPhotos(client, name, p.key);
+    // Si invia una copia, salvata prima di partire: se la risposta non arriva, alla prossima
+    // sincronizzazione si sa ancora che cosa si era mandato.
+    const sent = { id: uploadId(), sent: clone(p.local), edits: p.edits };
+    p.pending = sent;
+    await projects.put(p);
+    const res = await client.sync(name, { version: p.server.version, base: p.base, baseRebuilt: !!p.baseRebuilt, project: sent.sent, id: sent.id });
     const now = await nowOf(p.key);
     if (!now) return;
-    if (now.edits !== sentEdits) {
-      // Il server ha già le modifiche inviate: alla prossima sincronizzazione si ritrovano
-      // uguali da entrambe le parti e non fanno conflitto.
+    if (now.edits !== sent.edits) {
+      // Le modifiche fatte mentre si aspettava la risposta non sono nel progetto inviato: il
+      // risultato non va messo sopra di loro (le cancellerebbe). Si tiene la ricevuta, e alla
+      // prossima sincronizzazione si invia solo il resto.
+      if (res.sync_id) {
+        const { version, renumbered, renumbered_layers, conflicts } = res;
+        now.pending = { ...sent, receipt: { version, renumbered, renumbered_layers, conflicts } };
+      } else delete now.pending;
+      await projects.put(now);
       toast('You made changes while syncing: tap sync again to send them too', 6000);
       return;
     }
@@ -48,6 +61,53 @@ export async function sync() {
   } finally {
     syncing = false;
     $('#btn-sync').classList.remove('spinning');
+  }
+}
+
+const uploadId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+
+/// L'invio precedente è arrivato, ma il risultato non è nella copia locale: la risposta si è
+/// persa, o intanto si è continuato a misurare. La copia inviata, con i numeri che il server ha
+/// dato ai punti, diventa la base: così non si rimanda quello che c'è già (con un altro numero
+/// comparirebbe due volte).
+async function settle(client: Client, p: LocalProject) {
+  const job = p.pending;
+  if (!job || !p.server) return;
+  const receipt = job.receipt ?? (await client.applied(p.server.name, job.id));
+  if (receipt) {
+    p.base = renumber(job.sent, receipt);
+    p.local = adopt(p.local, renumber(p.local, receipt, job.sent), receipt);
+    p.baseRebuilt = true;
+    p.server = { ...p.server, version: receipt.version };
+    p.edits = Math.max(0, p.edits - job.edits);
+    addConflicts(p, receipt.conflicts ?? [], receipt.version);
+    follow(p, receipt);
+  }
+  delete p.pending;
+  await projects.put(p);
+  if (receipt && p === current) await renderProject(false);
+}
+
+/// Le linee automatiche si rifanno dai punti: i conflitti su di loro non sono da rivedere.
+function addConflicts(p: LocalProject, conflicts: Conflict[], version: number): Conflict[] {
+  const derived = new Set(p.local.maps.flatMap((m) => m.layers).filter((l) => l.name === TOPO.linework).map((l) => l.id));
+  const real = conflicts.filter((c) => !derived.has(Number(c.path.match(/layers\[id=(\d+)\]/)?.[1])));
+  // I conflitti restano salvati finché non li si archivia: il valore locale non va perso.
+  p.conflicts = [...(p.conflicts ?? []), ...real.map((c) => ({ ...c, version }))];
+  return real;
+}
+
+/// L'elemento selezionato, in modifica o da picchettare resta quello anche col numero nuovo.
+function follow(p: LocalProject, r: Renumbering) {
+  if (p !== current) return;
+  const ids = renumbering(r);
+  const m = p.local.active_map ?? 0;
+  const at = (layerId: number, fid: number) => ({ layerId: ids.layer(m, layerId), fid: ids.feature(m, layerId, fid) });
+  if (selected) setState({ selected: at(selected.layerId, selected.fid) });
+  if (mode.kind === 'stake') setState({ mode: { ...mode, ...at(mode.layerId, mode.fid) } });
+  else if (mode.kind === 'draw') {
+    const { layerId, fid } = at(mode.layerId, mode.editFid ?? -1);
+    setState({ mode: { ...mode, layerId, ...(mode.editFid == null ? {} : { editFid: fid }) } });
   }
 }
 
@@ -71,18 +131,23 @@ async function uploadPhotos(client: ReturnType<typeof apiFor>, name: string, key
 async function applySync(p: LocalProject, res: SyncResult, photosLeft = 0) {
   const sent = p.edits;
   p.base = clone(res.project);
-  p.local = res.project;
+  p.local = adopt(p.local, res.project, res);
   p.server = { ...p.server!, version: res.version };
   p.edits = 0;
-  // I conflitti restano salvati finché non li si archivia: il valore locale non va perso.
-  p.conflicts = [...(p.conflicts ?? []), ...res.conflicts.map((c) => ({ ...c, version: res.version }))];
+  delete p.pending;
+  delete p.baseRebuilt;
+  const conflicts = addConflicts(p, res.conflicts, res.version);
+  follow(p, res);
+  // Con i punti di tutti le linee possono cambiare: si rifanno, e se non sono più quelle del
+  // server restano da inviare.
+  if (p === current && redrawLinework()) p.edits = 1;
   await projects.put(p);
   // Intanto si è aperto un altro progetto: questo resta salvato, la mappa non cambia.
   if (p !== current) return toast(`“${p.title}” synced: version ${res.version}`);
   updateHeader();
   await renderProject(false);
   const photos = photosLeft ? ` · ${photosLeft === 1 ? '1 photo' : `${photosLeft} photos`} still to send` : '';
-  if (res.conflicts.length) showConflicts();
+  if (conflicts.length) showConflicts();
   else toast(`${res.created_version ? `Synced: version ${res.version} (${sent === 1 ? '1 change sent' : `${sent} changes sent`})` : `Updated to version ${res.version}`}${photos}`, photos ? 6000 : 3200);
 }
 

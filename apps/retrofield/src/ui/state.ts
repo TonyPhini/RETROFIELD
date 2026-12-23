@@ -1,4 +1,4 @@
-import { type Attr, type Layer, type RgisMap } from '../rgis';
+import { setSyncedLayer, type Attr, type Layer, type RgisMap } from '../rgis';
 import * as G from '../gnss';
 import { type LocalProject } from '../store';
 
@@ -29,6 +29,7 @@ export let selected: { layerId: number; fid: number } | null = null;
 export const objectUrls: string[] = [];
 
 export const activeMap = (): RgisMap => current!.local.maps[current!.local.active_map ?? 0] ?? current!.local.maps[0];
+setSyncedLayer((id) => current?.base.maps[current.local.active_map ?? 0]?.layers.find((l) => l.id === id));
 export const findLayer = (id: number) => activeMap().layers.find((l) => l.id === id)!;
 export const editable = (l: Layer) => l.dataset.geometry_type !== 'None' && l.selectable !== false;
 

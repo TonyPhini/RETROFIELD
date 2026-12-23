@@ -21,7 +21,7 @@ use axum::{Json, Router};
 use rgis_core::Project;
 use serde::Deserialize;
 use serde_json::json;
-use store::Store;
+use store::{Sent, Store};
 use tokio::sync::Mutex;
 use tower_http::cors::CorsLayer;
 use tower_http::services::{ServeDir, ServeFile};
@@ -164,7 +164,10 @@ async fn download_rgis(
     let disp = format!("attachment; filename=\"{name}.rgis\"");
     Ok((
         [
-            ("content-type", "application/json; charset=utf-8".to_string()),
+            (
+                "content-type",
+                "application/json; charset=utf-8".to_string(),
+            ),
             ("content-disposition", disp),
         ],
         json,
@@ -183,6 +186,9 @@ async fn dashboard() -> impl IntoResponse {
 struct SyncRequest {
     base_version: u32,
     project: Project,
+    /// Dalle app dopo la 0.3.4: vedi `Sent`.
+    sync_id: Option<String>,
+    base: Option<Project>,
 }
 
 async fn sync(
@@ -199,7 +205,24 @@ async fn sync(
         req.base_version,
         &req.project,
         &who,
+        Sent {
+            id: req.sync_id.as_deref(),
+            base: req.base.as_ref(),
+        },
     )?))
+}
+
+/// La ricevuta di un invio, o `null` se non è arrivato.
+async fn applied(
+    State(s): State<Shared>,
+    Path((name, id)): Path<(String, String)>,
+    h: HeaderMap,
+) -> ApiResult<impl IntoResponse> {
+    author(&s, &h)?;
+    require_project(&s, &name)?;
+    // Un invio ancora in corso finisce prima di rispondere.
+    let _guard = s.write_lock.lock().await;
+    Ok(Json(s.store.applied(&name, &id)?))
 }
 
 async fn put_file(
@@ -317,6 +340,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/projects/{name}/download", get(download_rgis))
         .route("/projects/{name}/files", get(list_files))
         .route("/projects/{name}/sync", post(sync))
+        .route("/projects/{name}/sync/{id}", get(applied))
         .route(
             "/projects/{name}/files/{*path}",
             get(get_file).put(put_file),
