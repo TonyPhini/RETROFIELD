@@ -1023,6 +1023,12 @@ await step('exchange CSV: points measured with another program keep their qualit
   check(/different systems/.test(await text('#ip-info')) && (await ev(() => document.querySelector<HTMLButtonElement>('#ip-go')!.disabled)), `mixed systems accepted: ${await text('#ip-info')}`);
   await closeAll();
 
+  // «#7» senza virgolette è un commento, ma ha le coordinate: si dice. Con le virgolette è un punto.
+  await open('hash.csv', [rows[1].replace('XP2', '#7'), rows[1].replace('XP2', '"#8"')]);
+  check(/^1 points/.test((await text('#ip-info')).trim()) && /1 line with coordinates \(first: line 2, #7\)/.test(await text('#ip-info')), `names like comments: ${await text('#ip-info')}`);
+  check(/#8/.test(await text('#ip-preview')) && !/#7/.test(await text('#ip-preview')), `preview: ${await text('#ip-preview')}`);
+  await closeAll();
+
   await open('xpad.csv', rows);
   const info = await text('#ip-info');
   check(/Coordinates in WGS 84|Coordinates in WGS84/.test(info) && /gnss_sh.*h_ell.*cov_nn/.test(info) && /time_utc is not like/.test(info), `info: ${info}`);

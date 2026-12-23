@@ -24,6 +24,9 @@ const gcps: GcpPoint[] = [
 const csv = exportKhimairaGcpCsv(gcps, 7791);
 assert.ok(csv.includes('name,code,easting,northing,elevation') && csv.includes('PF01,CP,300010.0000'));
 
+// Khimaira salta le righe che cominciano con «#»: un punto con quel nome va tra virgolette.
+assert.match(exportKhimairaGcpCsv([{ ...gcps[0], name: '#1' }], 7791), /\n"#1",CP,/);
+
 const priors = exportColmapPosePriors([{ imageName: '360_0001.jpg', e: 300010, n: 4650020, h: 150.5 }], 'EPSG:7791');
 assert.ok(priors.includes('360_0001.jpg 300010.0000 4650020.0000 150.5000'));
 // Una foto su un punto senza quota resta fuori: non è a 0 m

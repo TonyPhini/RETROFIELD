@@ -99,6 +99,14 @@ const mixed = parsePoints('name,easting,northing,elevation,h_ell\nA,1,2,700,748\
 assert.deepEqual(onlyEllipsoidal(mixed).map((p) => p.name), ['B']);
 assert.deepEqual(seaLevelHeights(mixed, () => 48).points.map((p) => p.h), [700, 701, 650, 749]);
 
+// Un nome che sembra un commento torna con la sua qualità
+{
+  const p = { name: '#1', e: 293000.1, n: 4652000.2, h: 250.3, code: 'QT', description: '', quality: { gnss_sol: 'fix', base: '#9' } };
+  const back = parsePoints(toPointsCsv([p, { ...p, name: '//2' }], 7792));
+  assert.deepEqual(back.points, [p, { ...p, name: '//2' }]);
+  assert.equal(back.epsg, 7792);
+}
+
 // Sistema: righe in disaccordo, riga vuota, non un numero
 const two = (a: string, b: string) => parsePoints(`name,easting,northing,epsg\nA,1,2,${a}\nB,1,2,${b}\n`).epsg;
 assert.equal(two('7792', '7792'), 7792);

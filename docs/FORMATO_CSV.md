@@ -14,8 +14,8 @@ Versione del 23 dicembre 2026. Serve anche allo scambio con openrustgnss, che le
 - Le colonne si riconoscono dal nome, in qualsiasi ordine, maiuscole o minuscole. Servono solo
   `easting` e `northing`; una colonna sconosciuta si ignora.
 - Un testo con virgole o virgolette va tra virgolette, con le virgolette interne raddoppiate (RFC 4180).
-  Niente a capo dentro un campo. Una riga che comincia con `#` o `//` è un commento: un punto chiamato
-  `#1` va scritto `"#1"`.
+  Niente a capo dentro un campo: diventa uno spazio. Una riga che comincia con `#` o `//` è un
+  commento: un punto chiamato `#1` va scritto `"#1"`, come fa RETROFIELD.
 - BOM e fine riga (LF o CRLF) non contano; RETROFIELD scrive senza BOM, con CRLF. Le colonne che mancano
   in fondo a una riga valgono vuote.
 - Un valore che non si conosce si lascia **vuoto**, mai 0.
@@ -65,6 +65,7 @@ ha letto lascia la colonna vuota.
 - Un punto già misurato non si sovrascrive: se il nome c'è già, si salta o si importa come `nome_2`.
 - Il sistema si prende da `epsg`, senza chiederlo. Con sistemi diversi nello stesso file non importa, e
   vale anche se `epsg` manca solo in alcune righe. Se è vuoto in tutte, l'app chiede il sistema.
+- Una riga che comincia con `#` o `//` ma ha est e nord al loro posto non si importa, e l'app lo dice.
 - Una soluzione (`gnss_sol`) che non conosce resta com'è, in minuscolo. Le regole di qualità non si
   riapplicano.
 - La stazione base si scrive solo nella colonna `base`: una riga a sé entrerebbe come punto misurato.

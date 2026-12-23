@@ -57,6 +57,10 @@ export function headerColumns(names: string[]) {
   return { p: name >= 0 ? name : at(NAMES.p), e: at(NAMES.e), n: at(NAMES.n), z: at(NAMES.z), d: at(NAMES.code), desc: at(NAMES.desc) };
 }
 
+/// Una riga che comincia così è un commento. Un nome come «#1» in testa alla riga va quindi tra
+/// virgolette, altrimenti il punto sparisce quando il file si rilegge (qui, in Khimaira e altrove).
+const COMMENT = /^\s*(#|\/\/)/;
+
 function detectDelimiter(lines: string[]): string {
   const sample = lines.slice(0, 20);
   const score = (d: string) => sample.reduce((s, l) => s + (l.split(d).length - 1), 0);
@@ -107,7 +111,8 @@ function columnsFor(order: Exclude<ColumnOrder, 'auto'>) {
 /// (o ENZ se le righe hanno solo numeri e tre colonne).
 export function parsePoints(text: string, order: ColumnOrder = 'auto'): ParsedPoints {
   const raw = text.replace(/^﻿/, '').split(/\r\n|\r|\n/);
-  const lines = raw.map((l, i) => ({ l, i: i + 1 })).filter(({ l }) => l.trim() && !/^\s*(#|\/\/)/.test(l));
+  const all = raw.map((l, i) => ({ l, i: i + 1 })).filter(({ l }) => l.trim());
+  const lines = all.filter(({ l }) => !COMMENT.test(l));
   const delimiter = detectDelimiter(lines.map((x) => x.l));
   const skipped: ParsedPoints['skipped'] = [];
   const points: PointRecord[] = [];
@@ -170,6 +175,16 @@ export function parsePoints(text: string, order: ColumnOrder = 'auto'): ParsedPo
     points.push(point);
   }
   const notes = [...left].map(([why, n]) => `${why} (${n} point${n === 1 ? '' : 's'}, value left out)`);
+  // Un commento con est e nord al loro posto potrebbe essere un punto: non si indovina, si dice.
+  const doubtful = all.filter(({ l }) => {
+    if (!COMMENT.test(l)) return false;
+    const c = split(l, delimiter);
+    return num(c[cols.e], delimiter) != null && num(c[cols.n], delimiter) != null;
+  });
+  if (doubtful.length)
+    notes.push(
+      `Not imported, read as comments because they start with # or //: ${doubtful.length} line${doubtful.length === 1 ? '' : 's'} with coordinates (first: line ${doubtful[0].i}, ${split(doubtful[0].l, delimiter)[Math.max(cols.p, 0)]}). To import a point with such a name, put the name in quotes in the file`,
+    );
   const flat = onlyEllipsoidal(points);
   if (flat.length)
     notes.push(
@@ -220,13 +235,20 @@ export function swappedShare(points: PointRecord[]): number {
 }
 
 const f3 = (v: number) => v.toFixed(3);
-const csvField = (s: string) => (/[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
+const quoted = (s: string) => `"${s.replace(/"/g, '""')}"`;
+/// Un testo del CSV. Un punto sta su una riga sola: un a capo in una descrizione diventa uno spazio.
+const csvField = (s: string) => {
+  const line = s.replace(/\s*[\r\n]+\s*/g, ' ');
+  return /[",]/.test(line) ? quoted(line) : line;
+};
+/// Il testo che apre la riga (il nome): tra virgolette anche se sembrerebbe un commento.
+export const csvFirst = (s: string) => (COMMENT.test(s) ? quoted(s.replace(/\s*[\r\n]+\s*/g, ' ')) : csvField(s));
 
 /// CSV P,E,N,Z,D (con descrizione in coda se c'è), il formato più diffuso fra i controller.
 export function toPenzd(points: PointRecord[]): string {
   return (
     points
-      .map((p) => [csvField(p.name), f3(p.e), f3(p.n), p.h == null ? '' : f3(p.h), csvField(p.code), ...(p.description ? [csvField(p.description)] : [])].join(','))
+      .map((p) => [csvFirst(p.name), f3(p.e), f3(p.n), p.h == null ? '' : f3(p.h), csvField(p.code), ...(p.description ? [csvField(p.description)] : [])].join(','))
       .join('\r\n') + '\r\n'
   );
 }
@@ -234,12 +256,10 @@ export function toPenzd(points: PointRecord[]): string {
 /// CSV di scambio: intestazione, coordinate, qualità di ogni punto e sistema (docs/FORMATO_CSV.md).
 /// Le colonne ci sono sempre tutte; quello che non si sa resta vuoto.
 export function toPointsCsv(points: PointRecord[], epsg: number): string {
-  // Un punto sta su una riga sola: un a capo in una descrizione diventa uno spazio.
-  const text = (s: string) => csvField(s.replace(/\s*[\r\n]+\s*/g, ' '));
   const header = ['name', 'easting', 'northing', 'elevation', 'code', 'description', ...QUALITY_FIELDS.map((f) => f.name), 'epsg'];
   const rows = points.map((p) => [
-    text(p.name), f3(p.e), f3(p.n), p.h == null ? '' : f3(p.h), text(p.code), text(p.description),
-    ...QUALITY_FIELDS.map((f) => (p.quality?.[f.name] == null ? '' : text(String(p.quality[f.name])))),
+    csvFirst(p.name), f3(p.e), f3(p.n), p.h == null ? '' : f3(p.h), csvField(p.code), csvField(p.description),
+    ...QUALITY_FIELDS.map((f) => (p.quality?.[f.name] == null ? '' : csvField(String(p.quality[f.name])))),
     String(epsg),
   ]);
   return [header, ...rows].map((r) => r.join(',')).join('\r\n') + '\r\n';

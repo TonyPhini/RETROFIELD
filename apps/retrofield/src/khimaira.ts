@@ -4,6 +4,7 @@
 // - Import markers.csv (K_*) e traiettorie poses.csv (K_*) / percorso_copertura.csv (X_* MAX)
 // - Georeferenziazione rigida 3D (rototraslazione piana + quota + matrice 4×4) con residui e RMS.
 
+import { csvFirst } from './pointsio.ts';
 import { rigid2d } from './topo.ts';
 
 export interface GcpPoint {
@@ -80,7 +81,7 @@ export function exportKhimairaGcpCsv(points: GcpPoint[], epsg: number): string {
   const header = 'name,code,easting,northing,elevation,lon_wgs84,lat_wgs84,epsg,sigma_h,sigma_v,solution';
   const rows = points.map((p) =>
     [
-      csvCell(p.name),
+      csvFirst(p.name), // Khimaira salta le righe che cominciano con «#»
       csvCell(p.code),
       p.e.toFixed(4),
       p.n.toFixed(4),
@@ -124,7 +125,7 @@ export function exportPhotoGeoIndexCsv(rows: PhotoGeoIndexRow[], epsg: number): 
   const header = 'image,layer,feature,easting,northing,elevation,lon_wgs84,lat_wgs84,epsg,heading_deg';
   const body = rows.map((r) =>
     [
-      csvCell(r.imageName),
+      csvFirst(r.imageName),
       csvCell(r.layer),
       csvCell(r.feature),
       r.e.toFixed(4),

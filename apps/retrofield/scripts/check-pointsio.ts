@@ -59,6 +59,24 @@ const csv = toPenzd(pts);
 assert.equal(csv, '1,292948.962,4652799.806,231.450,CS\r\n2,292950.000,4652801.000,,QT,"a, b"\r\n');
 assert.deepEqual(parsePoints(csv).points, pts);
 
+// Nomi che sembrano commenti: tra virgolette in uscita, così tornano tutti. A capo: uno spazio.
+{
+  const p = (name: string, description = '') => ({ name, e: 293000.1, n: 4652000.2, h: 250.3, code: 'QT', description });
+  const odd = [p('#1'), p('//2', '#3, vicino'), p('# 4'), p('#5 "bis"'), p('6#'), p('7/8')];
+  const text = toPenzd(odd);
+  assert.ok(text.startsWith('"#1",293000.100,') && text.includes('\r\n6#,') && text.includes('\r\n7/8,'), text);
+  assert.deepEqual(parsePoints(text).points, odd);
+  assert.equal(parsePoints(text).notes, undefined);
+  const two = parsePoints(toPenzd([p('A', 'prima\r\nseconda'), p('B')]));
+  assert.deepEqual([two.points.length, two.skipped.length, two.points[0].description], [2, 0, 'prima seconda']);
+  // Senza virgolette resta un commento, ma se ha le coordinate si dice; un commento vero no.
+  const bare = parsePoints('name;easting;northing\n# rilievo del 3;12\n// 1000;2000\n#1;293000,1;4652000,2\n//2;293000,1;4652000,2\nP3;293000,1;4652000,2\n');
+  assert.deepEqual(bare.points.map((q) => q.name), ['P3']);
+  assert.equal(bare.notes?.length, 1);
+  assert.match(bare.notes![0], /2 lines with coordinates \(first: line 4, #1\)/);
+  assert.match(parsePoints('#1,293000.1,4652000.2,1,QT\n2,293000.1,4652000.2,1,QT\n').notes![0], /1 line with coordinates \(first: line 1, #1\)/);
+}
+
 // LandXML: nord est quota, nomi unici, linee con riferimenti ai punti
 const xml = toLandXml('Prova & <test>', [...pts, { ...pts[0] }], {
   crsName: 'RDN2008 / UTM zone 33N',
