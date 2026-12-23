@@ -71,11 +71,15 @@ function db(): Promise<IDBDatabase> {
 }
 
 async function run<T>(store: string, mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
-  const s = (await db()).transaction(store, mode).objectStore(store);
+  // Una scrittura è fatta quando è sul disco, non quando è stata accettata: se l'app si chiude un
+  // istante dopo «Saved», il punto c'è. Anche la memoria piena si scopre solo alla fine.
+  const tx = (await db()).transaction(store, mode, { durability: mode === 'readwrite' ? 'strict' : 'default' });
   return new Promise((resolve, reject) => {
-    const req = fn(s);
-    req.onsuccess = () => resolve(req.result);
+    const req = fn(tx.objectStore(store));
+    if (mode === 'readwrite') tx.oncomplete = () => resolve(req.result);
+    else req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
+    tx.onabort = () => reject(tx.error ?? req.error ?? new Error('Not saved: storage error'));
   });
 }
 

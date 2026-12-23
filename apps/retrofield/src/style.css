@@ -787,3 +787,38 @@ table.pts .q.poor { background: var(--rosso); color: var(--bianco); }
 .sketch-tools .btn.on { outline: 3px solid var(--rosso); }
 .sketch-stage { flex: 1; display: grid; place-items: center; overflow: hidden; padding: 8px; }
 #sk-canvas { max-width: 100%; max-height: 100%; border: 2px solid var(--bianco); touch-action: none; }
+
+/* --- telefono in orizzontale ----------------------------------------------------------------
+   In basso i tasti lascerebbero alla mappa pochi pixel: la mappa prende tutta l'altezza e il
+   resto va in una colonna a destra. La larghezza minima esclude il telefono in verticale con la
+   tastiera aperta, che è basso ma stretto. */
+@media (min-width: 560px) and (max-height: 520px) {
+  #app {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) calc(min(46vw, 350px) + env(safe-area-inset-right, 0px));
+    grid-template-rows: auto auto auto minmax(0, 1fr);
+  }
+  #map { grid-column: 1; grid-row: 1 / -1; }
+  .topbar, .survey-status, .track-bar, .bottombar { grid-column: 2; border-left: 2px solid var(--nero); padding-right: calc(10px + env(safe-area-inset-right, 0px)); }
+  .topbar { grid-row: 1; }
+  .survey-status { grid-row: 2; }
+  .track-bar { grid-row: 3; }
+  .bottombar { grid-row: 4; flex-wrap: wrap; align-content: flex-start; overflow-y: auto; }
+  .bottombar.draw { flex-wrap: nowrap; justify-content: flex-start; }
+  .bottombar button { flex: 1 0 40%; }
+  /* Mentre si misura la barra col titolo lascia il posto, e i tasti restano sempre in vista. */
+  #app:has(#drawbar:not([hidden])) .topbar { display: none; }
+  .bottombar.draw { gap: 6px; padding-top: 6px; padding-bottom: 0; }
+  .bottombar .draw-buttons {
+    flex-wrap: wrap; position: sticky; bottom: 0; margin-top: auto;
+    padding-bottom: calc(8px + var(--safe-bottom)); background: var(--bianco);
+  }
+  .bottombar .draw-buttons button { min-height: 42px; }
+  .bottombar .draw-buttons .ic, .draw-info b { display: none; }
+  .draw-info { padding: 0 4px; line-height: 1.05; }
+  .bottombar .draw-coords { min-height: 0; padding: 3px 10px; }
+  .bottombar .draw-buttons button { flex: 1 0 28%; }
+  .bottombar .code-chips button, .bottombar .name-chip, .bottombar .draw-coords { flex: none; }
+  .sheet { max-height: calc(100vh - 24px); right: calc(8px + env(safe-area-inset-right, 0px)); bottom: 8px; }
+  .sheet.full { top: calc(8px + var(--safe-top)); }
+}
