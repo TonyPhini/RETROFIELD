@@ -110,7 +110,7 @@ function collectPhotoStations(crs: number): PosePriorStation[] {
       if (!g?.Point) continue;
       const p = fromWgs84(crs, g.Point.x, g.Point.y);
       const hVal = attrOf(l, f, 'elevation');
-      const h = typeof hVal === 'number' && Number.isFinite(hVal) ? hVal : 0;
+      const h = typeof hVal === 'number' && Number.isFinite(hVal) ? hVal : null;
       for (const pf of photoFields) {
         const raw = attrOf(l, f, pf.name);
         if (typeof raw !== 'string' || !raw.trim()) continue;
@@ -193,6 +193,8 @@ export function showKhimairaBridge(initialTab: KhTab = 'export') {
 
     if (tab === 'export') {
       const stations = collectPhotoStations(crs);
+      const placed = stations.filter((s) => s.h != null).length;
+      const flat = stations.length - placed;
       const photoRows = collectPhotoGeoRows(crs);
       body.innerHTML = `
         <p class="muted">Export surveyed RTK/Control points and photo/360° stations from RETROFIELD for <b>Khimaira / Legion / COLMAP / Metashape</b>.</p>
@@ -200,8 +202,9 @@ export function showKhimairaBridge(initialTab: KhTab = 'export') {
           <dt>GCP points</dt><dd><b>${gcps.length}</b> in ${esc(crsInfo?.name ?? `EPSG:${crs}`)}</dd>
           <dt>Photo / 360° stations</dt><dd><b>${stations.length}</b> georeferenced images</dd>
         </dl>
+        ${flat ? `<p class="warn">${flat === 1 ? '1 photo is on a point' : `${flat} photos are on points`} without elevation: left out of colmap_pose_priors.txt.</p>` : ''}
         <button class="btn primary wide" id="kh-exp-gcp" ${gcps.length ? '' : 'disabled'}>${icon('check')} Export gcp_khimaira.csv</button>
-        <button class="btn wide" id="kh-exp-colmap" style="margin-top:8px" ${stations.length ? '' : 'disabled'}>${icon('locate')} Export colmap_pose_priors.txt</button>
+        <button class="btn wide" id="kh-exp-colmap" style="margin-top:8px" ${placed ? '' : 'disabled'}>${icon('locate')} Export colmap_pose_priors.txt</button>
         <button class="btn wide" id="kh-exp-photos" style="margin-top:8px" ${photoRows.length ? '' : 'disabled'}>${icon('camera')} Export photos_geotag.csv</button>`;
       $('#kh-exp-gcp', body).onclick = () => {
         const csv = exportKhimairaGcpCsv(gcps, crs);

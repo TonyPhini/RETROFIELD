@@ -23,7 +23,8 @@ export interface PosePriorStation {
   imageName: string;
   e: number;
   n: number;
-  h: number;
+  /// null = il punto non ha quota: la foto non entra nel file, che vuole tutte e tre le coordinate.
+  h: number | null;
 }
 
 export interface KhimairaMarker {
@@ -100,7 +101,8 @@ export function exportColmapPosePriors(stations: PosePriorStation[], crsLabel: s
     '# RETROFIELD -> Khimaira / COLMAP 3.11 (pose_prior_mapper)',
     `# Coordinate: ${crsLabel} (CARTESIAN, metri, Easting Northing Elevation)`,
     '# Formato: IMAGE_NAME TX TY TZ',
-    ...stations.map((s) => `${s.imageName} ${s.e.toFixed(4)} ${s.n.toFixed(4)} ${s.h.toFixed(4)}`),
+    // Una quota che manca non è 0: con 0 la foto finirebbe centinaia di metri sotto il rilievo.
+    ...stations.flatMap((s) => (s.h == null ? [] : [`${s.imageName} ${s.e.toFixed(4)} ${s.n.toFixed(4)} ${s.h.toFixed(4)}`])),
   ];
   return lines.join('\n') + '\n';
 }

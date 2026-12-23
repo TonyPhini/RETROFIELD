@@ -26,6 +26,9 @@ assert.ok(csv.includes('name,code,easting,northing,elevation') && csv.includes('
 
 const priors = exportColmapPosePriors([{ imageName: '360_0001.jpg', e: 300010, n: 4650020, h: 150.5 }], 'EPSG:7791');
 assert.ok(priors.includes('360_0001.jpg 300010.0000 4650020.0000 150.5000'));
+// Una foto su un punto senza quota resta fuori: non è a 0 m
+const flat = exportColmapPosePriors([{ imageName: 'a.jpg', e: 1, n: 2, h: null }, { imageName: 'b.jpg', e: 1, n: 2, h: 0 }], 'EPSG:7791');
+assert.ok(!flat.includes('a.jpg') && flat.includes('b.jpg 1.0000 2.0000 0.0000'));
 
 // 2. Parsing markers.csv (ARKit Y-up -> eLoc=x, nLoc=-z, hLoc=y)
 // Rotazione nota di +30° antioraria: (0,0)->(300010, 4650020), (10,0)->(300018.660254, 4650025), (0,10)->(300005, 4650028.660254)
