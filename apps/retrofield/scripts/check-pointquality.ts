@@ -74,6 +74,18 @@ assert.equal(one('gnss_sh,cov_ee,cov_nn', '0.0245,0.00005,0.00005').notes, undef
 assert.match(one('h_ell', '700').notes![0], /ellipsoidal/);
 assert.equal(one('h_ell', '748.2').notes, undefined);
 
+// Un lavoro X-PAD (punti inventati, forma dei file veri): niente geoide, quindi niente quota sul
+// mare; σ dichiarate dal programma fra 0,6 e 2,4 volte quelle della covarianza. Entra tutto.
+r = parsePoints(`${HEADER}
+100,418491.3522,4761299.9252,,,,fix,0.0164,0.0272,12,1.700,15,,,pole 2.000 m + APC 0.078 m,,12.3456,,9001,0.000064000,0.000000000,-0.000021279,0.000081000,-0.000058140,0.000361000,32633
+103,418486.1870,4761278.1985,,,,fix,0.0307,0.0205,11,2.700,15,,,pole 1.800 m + APC 0.078 m,,13.6661,,9001,0.000064000,0.000000000,-0.000071280,0.000100000,0.000033000,0.001089001,32633
+104,418484.1059,4761280.0223,,,,float,0.0361,0.1015,11,2.800,15,,,pole 1.800 m + APC 0.078 m,,13.8185,,9001,0.000289000,-0.000000000,0.001118600,0.000324000,-0.000778320,0.008836001,32633
+`);
+assert.equal(r.epsg, 32633);
+assert.deepEqual(r.notes, ['3 points have no elevation above sea level, only the ellipsoidal height: surfaces and volumes will not use them']);
+assert.ok(r.points.every((p) => p.h === null && Object.keys(p.quality!).length === 15));
+assert.equal(r.points[2].quality!.gnss_sh, 0.0361, 'la σ dichiarata non si ricalcola');
+
 // Sistema: righe in disaccordo, riga vuota, non un numero
 const two = (a: string, b: string) => parsePoints(`name,easting,northing,epsg\nA,1,2,${a}\nB,1,2,${b}\n`).epsg;
 assert.equal(two('7792', '7792'), 7792);

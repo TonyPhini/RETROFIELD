@@ -16,6 +16,13 @@ Versione del 23 dicembre 2026. Serve anche allo scambio con openrustgnss, che le
 - Un valore che non si conosce si lascia **vuoto**, mai 0.
 - Le precisioni sono a **1 σ**. Un programma che le dà al 95 % deve prima ridurle.
 - Tutte le quote sono **del punto a terra**, già tolte palina e centro di fase.
+- `elevation` è una quota sul mare calcolata con un geoide. Uno scostamento verticale fisso, uguale su
+  tutti i punti, non è un geoide: la colonna si lascia vuota e lo si dice a chi esporta.
+- `epsg` è il sistema **dichiarato** dal lavoro. Un programma non lo cambia da solo, ma può lasciarlo
+  scegliere: con le correzioni di una rete italiana le coordinate sono ETRF2000 (7791, 7792, 7793)
+  anche se il lavoro dice WGS84. RETROFIELD tratta i due datum come uguali (fra 32633 e 7792 cambia
+  0,1 mm): per un rilievo di rete è giusto, ma coordinate in WGS84 vero, per esempio da un PPP,
+  oggi in Italia restano spostate di circa 1 m in pianta.
 
 ## Colonne
 
@@ -32,10 +39,10 @@ Versione del 23 dicembre 2026. Serve anche allo scambio con openrustgnss, che le
 | `gnss_sat` | | Satelliti usati |
 | `gnss_pdop` | | PDOP |
 | `gnss_ep` | | Epoche mediate |
-| `gnss_spr` | m | Dispersione in pianta delle epoche intorno alla media |
+| `gnss_spr` | m | Dispersione in pianta delle epoche intorno alla media (scarto quadratico medio) |
 | `gnss_age` | s | Età delle correzioni, la peggiore fra le epoche |
 | `gnss_ant` | | Altezza dell'antenna, testo: `pole 2.000 m + APC 0.078 m` |
-| `gnss_corr` | | Origine delle correzioni: `caster/mountpoint` |
+| `gnss_corr` | | Origine delle correzioni, testo libero: RETROFIELD scrive `caster/mountpoint` |
 | `h_ell` | m | Quota ellissoidica, nel datum delle correzioni. La localizzazione non la cambia |
 | `time_utc` | | Ora UTC dell'ultima epoca, ISO 8601 con la `Z`: `2026-12-23T14:03:05.2Z` |
 | `base` | | Nome o numero della base |
@@ -56,6 +63,11 @@ ha letto lascia la colonna vuota.
   un'altra unità) **non si salva** e l'app dice quale. Il punto si importa lo stesso.
 - Se `gnss_sh` o `gnss_sv` mancano ma c'è la covarianza, si ricavano da lì.
 - Se `elevation` e `h_ell` sono uguali in tutti i punti, l'app avvisa che le quote sono ellissoidiche.
+- Se un punto ha `h_ell` ma non `elevation`, si importa senza quota e l'app avvisa: superfici e volumi
+  non lo usano. L'app non ricava da sola la quota sul mare.
+- `gnss_sh` e `gnss_sv` restano quelle del file anche se la covarianza ne darebbe altre: nei lavori
+  X-PAD il rapporto va da 0,4 a 4,2. La covarianza si scarta solo se la σ in pianta è diversa di oltre
+  10 volte (di solito vuol dire che non è in m²).
 
 ## Limiti
 

@@ -174,6 +174,9 @@ export function parsePoints(text: string, order: ColumnOrder = 'auto'): ParsedPo
   const both = points.filter((p) => p.h != null && typeof p.quality?.h_ell === 'number');
   if (both.length && both.every((p) => Math.abs(p.h! - (p.quality!.h_ell as number)) < 0.001))
     notes.push('elevation and h_ell are the same: these heights are ellipsoidal, not above sea level');
+  // Il contrario: solo l'ellissoidica. Senza quota sul mare superfici e volumi saltano questi punti.
+  const only = points.filter((p) => p.h == null && typeof p.quality?.h_ell === 'number').length;
+  if (only) notes.push(`${only === 1 ? '1 point has' : `${only} points have`} no elevation above sea level, only the ellipsoidal height: surfaces and volumes will not use ${only === 1 ? 'it' : 'them'}`);
   const out: ParsedPoints = { points, skipped, delimiter, order: used, header: isHeader ? first : null };
   if (notes.length) out.notes = notes;
   if (systems.size > 1) out.epsg = 'mixed';
