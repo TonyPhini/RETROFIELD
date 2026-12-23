@@ -14,7 +14,7 @@ import { refreshLayer } from './layers';
 import { layerByName } from './links';
 import { localizeMeasured, onMap } from './localization';
 import { map } from './map';
-import { getLiveHeadingDeg } from './photostamp';
+import { allowCompass, declination, magneticHeading, setDeclination } from './compass';
 import { profile } from './profile';
 import { fixQuality, gnss, phoneQuality, receiverActive, receiverElevation, receiverInUse, RECEIVER_SILENT, startMeasure, updateCoordAttrs } from './receiver';
 import { closeSheet, openSheet, toast } from './sheet';
@@ -441,7 +441,13 @@ function showOffsetCapture() {
       refPts.push({ label: `${nm} (${l.name})`, pt: { e: xy[0], n: xy[1], h: typeof hv === 'number' ? hv : null } });
     }
   }
-  const headingNow = getLiveHeadingDeg();
+  // La bussola dà il nord magnetico, le coordinate hanno quello della carta: si aggiunge la
+  // declinazione e si guarda quanto quella direzione gira nel sistema del progetto.
+  const gridAzimuth = (magnetic: number) => {
+    const [a, d] = [((magnetic + declination()) * Math.PI) / 180, 1e-4];
+    const [e, n] = P.to(baseLon + (d * Math.sin(a)) / Math.cos((baseLat * Math.PI) / 180), baseLat + d * Math.cos(a));
+    return ((Math.atan2(e - origin.e, n - origin.n) * 180) / Math.PI + 360) % 360;
+  };
   let offTab: 'polar' | 'tape' = 'polar';
   let tapeSide: 'left' | 'right' = 'left';
 
@@ -487,10 +493,13 @@ function showOffsetCapture() {
       body.innerHTML = `
         <p class="muted">Stand at an open sky fix point, aim with laser/compass to the hidden target.</p>
         <div class="range">
-          <div class="field"><label for="of-az">Azimuth</label><input id="of-az" inputmode="decimal" value="${headingNow != null ? headingNow.toFixed(1) : '0'}"></div>
+          <div class="field"><label for="of-az">Azimuth</label><input id="of-az" inputmode="decimal" placeholder="from north"></div>
           <div class="field"><label for="of-unit">Angle</label><select id="of-unit"><option value="deg">Degrees (°)</option><option value="gon">Gradians (gon)</option></select></div>
         </div>
-        <button class="btn wide" id="of-compass" style="margin-bottom:8px">${icon('locate')} Use live phone compass${headingNow != null ? ` (${Math.round(headingNow)}°)` : ''}</button>
+        <button class="btn wide" id="of-compass" style="margin-bottom:8px">${icon('locate')} Use the phone compass</button>
+        <div class="field"><label for="of-decl">Magnetic declination<small>° east (+) or west (−); Italy ≈ +3 to +5. Added to the compass</small></label>
+          <input id="of-decl" inputmode="decimal" value="${esc(declination())}"></div>
+        <p class="muted" id="of-note" hidden></p>
         <div class="range">
           <div class="field"><label for="of-d">Horiz. dist (m)</label><input id="of-d" inputmode="decimal" value="5.00"></div>
           <div class="field"><label for="of-dh">ΔH target − stn (m)</label><input id="of-dh" inputmode="decimal" value="0"></div>
@@ -498,6 +507,7 @@ function showOffsetCapture() {
         <div id="of-out" class="card"></div>
         <button class="btn primary wide" id="of-save" style="margin-top:8px">${icon('check')} Capture Offset Point</button>`;
       const compute = (): Point3 | null => {
+        if (!$<HTMLInputElement>('#of-az', body).value.trim()) return null;
         const rawAz = parseD('#of-az');
         const unit = $<HTMLSelectElement>('#of-unit', body).value;
         const az = unit === 'gon' ? (rawAz * 360) / 400 : rawAz;
@@ -512,13 +522,39 @@ function showOffsetCapture() {
           ? `Target E <b>${res.e.toFixed(3)}</b> · N <b>${res.n.toFixed(3)}</b>${res.h != null ? ` · H <b>${res.h.toFixed(3)}</b>` : ''}`
           : '<span class="warn">Enter positive distance and valid azimuth</span>';
       };
-      $('#of-compass', body).onclick = () => {
-        const h = getLiveHeadingDeg();
-        if (h == null) return toast('Compass sensor not available on this device');
+      // La lettura della bussola resta: cambiando la declinazione l'azimut si rifà.
+      let magnetic: number | null = null;
+      const fromCompass = () => {
+        if (magnetic == null) return;
+        const az = gridAzimuth(magnetic);
         const unit = $<HTMLSelectElement>('#of-unit', body).value;
-        $<HTMLInputElement>('#of-az', body).value = (unit === 'gon' ? (h * 400) / 360 : h).toFixed(1);
+        $<HTMLInputElement>('#of-az', body).value = (unit === 'gon' ? (az * 400) / 360 : az).toFixed(1);
+        const d = parseD('#of-d');
+        const note = $('#of-note', body);
+        note.hidden = false;
+        note.textContent = `Compass ${magnetic.toFixed(0)}° from magnetic north. A phone compass is good to about 5°${
+          d > 0 ? `: ${(d * Math.sin((5 * Math.PI) / 180)).toFixed(2)} m at ${d} m` : ''
+        }; near iron or a car, much worse.`;
+      };
+      $('#of-compass', body).onclick = async () => {
+        if (!(await allowCompass())) return toast('Motion access denied: allow it in Settings → RETROFIELD');
+        // Dopo il permesso la prima lettura arriva con un attimo di ritardo.
+        for (let i = 0; i < 10 && magneticHeading() == null; i++) await new Promise((r) => setTimeout(r, 100));
+        magnetic = magneticHeading();
+        if (magnetic == null) return toast('No compass on this device');
+        fromCompass();
         update();
       };
+      $('#of-az', body).addEventListener('input', () => {
+        magnetic = null;
+        $('#of-note', body).hidden = true;
+      });
+      $('#of-unit', body).addEventListener('change', fromCompass);
+      $('#of-d', body).addEventListener('input', fromCompass);
+      $('#of-decl', body).addEventListener('input', () => {
+        setDeclination(parseD('#of-decl') || 0);
+        fromCompass();
+      });
       body.querySelectorAll('input,select').forEach((el) => el.addEventListener('input', update));
       body.querySelectorAll('select').forEach((el) => el.addEventListener('change', update));
       update();

@@ -1,7 +1,8 @@
 // Timbro tecnico 1-bit stile Khimaira sulle foto di campo (progetto, codice/punto, coordinate
 // E/N/H nel CRS, data/ora e azimut bussola) + iniezione automatica dei metadati EXIF GPS nei JPEG.
 
-import { injectExifGps, type PhotoExifMeta } from '../exif';
+import { injectExifGps, parseExifGps, type PhotoExifMeta } from '../exif';
+import { parseExifDateTime } from '../pano360';
 
 const STAMP_KEY = 'retrofield.photostamp';
 
@@ -22,27 +23,6 @@ export function setPhotoStampEnabled(on: boolean) {
   }
 }
 
-// Lettura passiva dell'orientamento bussola (iOS webkitCompassHeading / Android alpha)
-let liveHeading: number | null = null;
-if (typeof window !== 'undefined' && 'DeviceOrientationEvent' in window) {
-  window.addEventListener(
-    'deviceorientation',
-    (ev) => {
-      const e = ev as DeviceOrientationEvent & { webkitCompassHeading?: number };
-      if (typeof e.webkitCompassHeading === 'number' && Number.isFinite(e.webkitCompassHeading)) {
-        liveHeading = e.webkitCompassHeading;
-      } else if (typeof e.alpha === 'number' && Number.isFinite(e.alpha)) {
-        liveHeading = (360 - e.alpha) % 360;
-      }
-    },
-    { passive: true },
-  );
-}
-
-export function getLiveHeadingDeg(): number | null {
-  return liveHeading;
-}
-
 export interface PhotoStampInfo {
   project: string;
   label: string;
@@ -53,8 +33,44 @@ export interface PhotoStampInfo {
   lon?: number | null;
   lat?: number | null;
   headingDeg?: number | null;
+  headingRef?: 'T' | 'M';
   timestampMs?: number;
+  /// La foto com'era prima di essere ridotta: di lì vengono i dati della fotocamera.
+  camera?: Uint8Array;
 }
+
+// L'EXIF sta all'inizio del file, in un segmento di 64 kB al massimo.
+const HEAD = 256 * 1024;
+const FRESH_MS = 5 * 60_000;
+
+/// Data, direzione e dati della fotocamera della foto. Una foto presa dalla galleria non è stata
+/// scattata adesso, e la bussola di adesso non dice dove guardava.
+export async function withPhotoFacts(info: PhotoStampInfo, original: Blob): Promise<PhotoStampInfo> {
+  const camera = new Uint8Array(await original.slice(0, HEAD).arrayBuffer());
+  const now = info.timestampMs ?? Date.now();
+  const modified = original instanceof File && original.lastModified > 0 ? original.lastModified : null;
+  const takenMs = parseExifDateTime(camera) ?? modified;
+  const fresh = original instanceof File && (takenMs == null || Math.abs(now - takenMs) < FRESH_MS);
+  const own = parseExifGps(camera);
+  return {
+    ...info,
+    camera,
+    timestampMs: takenMs ?? now,
+    headingDeg: own.headingDeg ?? (fresh ? info.headingDeg : null),
+    headingRef: own.headingDeg != null ? own.headingRef : info.headingRef,
+  };
+}
+
+export const exifOf = (info: PhotoStampInfo): PhotoExifMeta => ({
+  lon: info.lon,
+  lat: info.lat,
+  altitude: info.elevation,
+  headingDeg: info.headingDeg,
+  headingRef: info.headingRef,
+  timestampMs: info.timestampMs,
+  description: [info.project, info.label].filter(Boolean).join(' - '),
+  camera: info.camera,
+});
 
 /// Inserisce i metadati EXIF GPS/Quota/Bussola/Data in qualsiasi Blob JPEG senza alterare i pixel.
 export async function applyPhotoExif(blob: Blob, meta: PhotoExifMeta): Promise<Blob> {
@@ -73,14 +89,7 @@ function fmtDate(ms: number): string {
 /// Applica la banda tecnica 1-bit in basso sulla foto e scrive i metadati EXIF GPS nel JPEG risultante.
 export async function stampPhoto1Bit(source: Blob, info: PhotoStampInfo): Promise<Blob> {
   const ts = info.timestampMs ?? Date.now();
-  const exifMeta: PhotoExifMeta = {
-    lon: info.lon,
-    lat: info.lat,
-    altitude: info.elevation,
-    headingDeg: info.headingDeg,
-    timestampMs: ts,
-    model: info.label || info.project || 'RETROFIELD',
-  };
+  const exifMeta = exifOf(info);
 
   const imgUrl = URL.createObjectURL(source);
   try {
@@ -138,7 +147,7 @@ export async function stampPhoto1Bit(source: Blob, info: PhotoStampInfo): Promis
     if (info.crsShort) parts.push(info.crsShort);
     if (info.headingDeg != null && Number.isFinite(info.headingDeg)) {
       const az = ((Math.round(info.headingDeg) % 360) + 360) % 360;
-      parts.push(`Az ${String(az).padStart(3, '0')}°`);
+      parts.push(`Az ${String(az).padStart(3, '0')}°${info.headingRef === 'M' ? ' mag' : ''}`);
     }
     ctx.textAlign = 'left';
     ctx.font = `${Math.round(fontSize * 0.92)}px ui-monospace, SFMono-Regular, Menlo, monospace`;

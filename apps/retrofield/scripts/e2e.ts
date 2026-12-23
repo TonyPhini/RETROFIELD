@@ -521,6 +521,53 @@ await step('sync with a colleague: order kept, a lost answer doubles nothing, an
   check(JSON.stringify((await latest()).project).includes('written during the sync'), 'what was written in the form is lost');
 });
 
+await step('LandXML: two surveyors with the same point names keep their own walls', async () => {
+  const out = await ev(async () => {
+    const { newProject } = await import('/src/newproject.ts' as string);
+    const { projectLandXml } = await import('/src/export.ts' as string);
+    const { fromVertices } = await import('/src/rgis.ts' as string);
+    const project = newProject('Two walls', 'topo', [12.5, 42.0], 7792);
+    const layer = (n: string) => project.maps[0].layers.find((l: any) => l.name === n);
+    const add = (l: any, geometry: unknown, values: Record<string, unknown>) =>
+      l.dataset.features.push({ id: l.dataset.features.length + 1, geometry, attrs: l.dataset.fields.map((f: any) => values[f.name] ?? 'Null') });
+    for (const [who, x] of [['Anna', 12.5], ['Bruno', 12.501]] as const) {
+      const at: [number, number][] = [[x, 42], [x, 42.0001]];
+      at.forEach((p, i) => add(layer('Survey points'), fromVertices('Point', p.length ? [p] : []), { name: { Text: `P ${i + 1}` }, code: { Text: 'MU' }, surveyor: { Text: who }, elevation: { Float: 100 + i } }));
+      add(layer('Linework'), fromVertices('Polyline', at), { code: { Text: 'MU' }, line: { Text: '1' }, points: { Text: 'P 1 P 2' }, closed: { Bool: false } });
+    }
+    return (await projectLandXml(project, 7792).text()) as string;
+  });
+  const starts = [...out.matchAll(/<Start pntRef="([^"]+)">([^<]+)</g)].map((m) => [m[1], m[2]]);
+  check(starts.length === 2 && starts[0][0] === 'P 1' && starts[1][0] === 'P 1_2', `starts ${JSON.stringify(starts)}`);
+  const east = starts.map((s) => Number(s[1].split(' ')[1]));
+  check(Math.abs(east[1] - east[0] - 82.8) < 1, `walls ${(east[1] - east[0]).toFixed(1)} m apart instead of 83`);
+  check(/PntList3D/.test(out), 'the elevations are gone');
+});
+
+await step('offset point: the compass gives an azimuth from the north of the map', async () => {
+  await click('#btn-add', 700);
+  await click('#d-offset', 600);
+  check((await ev(() => document.querySelector<HTMLInputElement>('#of-az')!.value)) === '', 'an azimuth nobody measured');
+  await setValue('#of-decl', '4', 'input');
+  // Android: l'evento relativo (qui 200°) non dice dov'è il nord e non va usato; in piedi, a est.
+  await ev(() => {
+    const send = (type: string, alpha: number, absolute: boolean) =>
+      window.dispatchEvent(new DeviceOrientationEvent(type, { alpha, beta: 90, gamma: 0, absolute }));
+    (window as any).compassTimer = setInterval(() => {
+      send('deviceorientationabsolute', 270, true);
+      send('deviceorientation', 160, false);
+    }, 50);
+  });
+  await sleep(200);
+  await click('#of-compass', 400);
+  const az = Number(await ev(() => document.querySelector<HTMLInputElement>('#of-az')!.value));
+  // Est magnetico + 4° di declinazione, meno la convergenza (nel sito della prova −1,6°).
+  check(Math.abs(az - 95.6) < 0.5, `azimuth ${az}`);
+  check(/5°.*0\.44 m at 5 m/.test(await text('#of-note')), `note: ${await text('#of-note')}`);
+  await ev(() => clearInterval((window as any).compassTimer));
+  await setValue('#of-decl', '0', 'input');
+});
+
 await step('ruler tool: distance, area and Escape closes it', async () => {
   await click('#btn-layers');
   await click('#btn-ruler', 400);

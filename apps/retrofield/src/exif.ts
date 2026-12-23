@@ -6,9 +6,18 @@ export interface PhotoExifMeta {
   lat?: number | null;
   altitude?: number | null;
   headingDeg?: number | null;
+  /// Il nord di `headingDeg`: vero (T) o magnetico (M).
+  headingRef?: 'T' | 'M';
   timestampMs?: number;
   software?: string;
+  /// La fotocamera, se il file non la dice già.
+  make?: string;
   model?: string;
+  /// Che cosa si vede: il punto o l'elemento a cui è legata la foto.
+  description?: string;
+  /// Il JPEG da cui prendere i dati della fotocamera (o i suoi primi byte): serve quando
+  /// l'immagine è stata ridisegnata e i suoi non li ha più. Di norma sono quelli del file stesso.
+  camera?: Uint8Array;
 }
 
 export interface ParsedExifGps {
@@ -16,6 +25,7 @@ export interface ParsedExifGps {
   lat: number | null;
   altitude: number | null;
   headingDeg: number | null;
+  headingRef?: 'T' | 'M';
 }
 
 function formatExifDate(ms: number): string {
@@ -41,6 +51,78 @@ interface IfdEntry {
   type: number; // 1=BYTE, 2=ASCII, 3=SHORT, 4=LONG, 5=RATIONAL
   count: number;
   data: Uint8Array;
+}
+
+/// I testi EXIF sono ASCII: «Città» diventa «Citta», non byte a caso.
+const toAscii = (s: string) =>
+  s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, '-').replace(/[^\x20-\x7e]/g, '?');
+
+const text = (tag: number, s: string): IfdEntry => {
+  const data = asciiBytes(toAscii(s));
+  return { tag, type: 2, count: data.length, data };
+};
+
+// Dati della fotocamera da conservare. Restano fuori quelli che la riduzione della foto cambia
+// (dimensioni, risoluzione sul sensore).
+const KEEP_IFD0 = [0x010f, 0x0110];
+const KEEP_EXIF = [
+  0x829a, 0x829d, 0x8822, 0x8827, 0x9010, 0x9011, 0x9012, 0x9201, 0x9202, 0x9203, 0x9204, 0x9207, 0x9209, 0x920a, 0xa402, 0xa403, 0xa404,
+  0xa405, 0xa432, 0xa433, 0xa434,
+];
+const TYPE_SIZE: Record<number, number> = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 7: 1, 9: 4, 10: 8 };
+
+/// Le voci EXIF della fotocamera, riscritte little-endian. Un file rovinato non ne dà nessuna.
+function cameraTags(jpeg: Uint8Array, keepIfd0 = KEEP_IFD0): { ifd0: IfdEntry[]; exif: IfdEntry[] } {
+  const none = { ifd0: [], exif: [] };
+  const t = tiffStart(jpeg);
+  if (t < 0) return none;
+  const dv = new DataView(jpeg.buffer, jpeg.byteOffset, jpeg.byteLength);
+  const le = jpeg[t] === 0x49;
+  const read = (at: number, keep: number[]): { entries: IfdEntry[]; exifAt: number } => {
+    const entries: IfdEntry[] = [];
+    let exifAt = -1;
+    if (at < t || at + 2 > jpeg.byteLength) return { entries, exifAt };
+    const n = dv.getUint16(at, le);
+    for (let i = 0; i < n; i++) {
+      const e = at + 2 + i * 12;
+      if (e + 12 > jpeg.byteLength) break;
+      const [tag, type, count] = [dv.getUint16(e, le), dv.getUint16(e + 2, le), dv.getUint32(e + 4, le)];
+      if (tag === 0x8769) exifAt = t + dv.getUint32(e + 8, le);
+      const len = (TYPE_SIZE[type] ?? 0) * count;
+      if (!keep.includes(tag) || !len || len > 1024) continue;
+      const from = len <= 4 ? e + 8 : t + dv.getUint32(e + 8, le);
+      if (from + len > jpeg.byteLength) continue;
+      const data = jpeg.slice(from, from + len);
+      const word = type === 3 ? 2 : [4, 5, 9, 10].includes(type) ? 4 : 1;
+      if (!le && word > 1) for (let k = 0; k < len; k += word) data.subarray(k, k + word).reverse();
+      entries.push({ tag, type, count, data });
+    }
+    return { entries, exifAt };
+  };
+  const ifd0 = read(t + dv.getUint32(t + 4, le), keepIfd0);
+  return { ifd0: ifd0.entries, exif: read(ifd0.exifAt, KEEP_EXIF).entries };
+}
+
+/// Dove comincia il blocco TIFF dell'EXIF, o -1.
+function tiffStart(jpeg: Uint8Array): number {
+  if (jpeg.byteLength < 12 || jpeg[0] !== 0xff || jpeg[1] !== 0xd8) return -1;
+  for (let pos = 2; pos + 18 <= jpeg.byteLength && jpeg[pos] === 0xff; ) {
+    const marker = jpeg[pos + 1];
+    if (marker === 0xda || marker === 0xd9) return -1;
+    if (marker === 0xe1 && String.fromCharCode(...jpeg.subarray(pos + 4, pos + 10)) === 'Exif\0\0') {
+      const order = String.fromCharCode(jpeg[pos + 10], jpeg[pos + 11]);
+      return order === 'II' || order === 'MM' ? pos + 10 : -1;
+    }
+    pos += 2 + ((jpeg[pos + 2] << 8) | jpeg[pos + 3]);
+  }
+  return -1;
+}
+
+/// Ora locale rispetto a UTC in quel momento, come la scrive l'EXIF: «+01:00».
+function utcOffset(ms: number): string {
+  const m = -new Date(ms).getTimezoneOffset();
+  const p = (n: number) => String(Math.floor(n)).padStart(2, '0');
+  return `${m < 0 ? '-' : '+'}${p(Math.abs(m) / 60)}:${p(Math.abs(m) % 60)}`;
 }
 
 function asciiBytes(s: string): Uint8Array {
@@ -115,20 +197,26 @@ export function injectExifGps(jpeg: Uint8Array, meta: PhotoExifMeta): Uint8Array
     Number.isFinite(meta.lat) &&
     Number.isFinite(meta.lon);
 
-  const ifd0Entries: IfdEntry[] = [
-    { tag: 0x010f, type: 2, count: 'RETROFIELD'.length + 1, data: asciiBytes('RETROFIELD') },
-    { tag: 0x0110, type: 2, count: (meta.model || 'RETROFIELD Field GIS').length + 1, data: asciiBytes(meta.model || 'RETROFIELD Field GIS') },
-    { tag: 0x0131, type: 2, count: (meta.software || 'RETROFIELD 0.3.4').length + 1, data: asciiBytes(meta.software || 'RETROFIELD 0.3.4') },
-    { tag: 0x0132, type: 2, count: dateStr.length + 1, data: asciiBytes(dateStr) },
+  const software = text(0x0131, meta.software || 'RETROFIELD');
+  const date = (tag: number) => text(tag, dateStr);
+  const camera = cameraTags(meta.camera ?? jpeg);
+  const with_ = (list: IfdEntry[], more: IfdEntry[]) => [...list, ...more.filter((e) => !list.some((x) => x.tag === e.tag))];
+  // L'orientamento vale per i pixel di questo file: chi ridisegna l'immagine li ha già girati.
+  const orientation = cameraTags(jpeg, [0x0112]).ifd0;
+  const ifd0Entries: IfdEntry[] = with_([...camera.ifd0, ...orientation], [
+    ...(meta.make ? [text(0x010f, meta.make)] : []),
+    ...(meta.model ? [text(0x0110, meta.model)] : []),
+    ...(meta.description ? [text(0x010e, meta.description)] : []),
+    software,
+    date(0x0132),
     // Segnaposto per ExifIFD (0x8769) e GPSIFD (0x8825)
     { tag: 0x8769, type: 4, count: 1, data: u32Bytes(0) },
-  ];
+  ]);
   if (hasGps) ifd0Entries.push({ tag: 0x8825, type: 4, count: 1, data: u32Bytes(0) });
 
-  const exifEntries: IfdEntry[] = [
-    { tag: 0x9003, type: 2, count: dateStr.length + 1, data: asciiBytes(dateStr) },
-    { tag: 0x9004, type: 2, count: dateStr.length + 1, data: asciiBytes(dateStr) },
-  ];
+  // Senza il fuso orario l'ora di una foto non si confronta con quella del ricevitore.
+  const zone = utcOffset(meta.timestampMs ?? Date.now());
+  const exifEntries: IfdEntry[] = with_(camera.exif, [date(0x9003), date(0x9004), ...[0x9010, 0x9011, 0x9012].map((tag) => text(tag, zone))]);
 
   const gpsEntries: IfdEntry[] = [];
   if (hasGps) {
@@ -150,7 +238,7 @@ export function injectExifGps(jpeg: Uint8Array, meta: PhotoExifMeta): Uint8Array
     if (meta.headingDeg != null && Number.isFinite(meta.headingDeg)) {
       const norm = ((meta.headingDeg % 360) + 360) % 360;
       gpsEntries.push(
-        { tag: 0x0010, type: 2, count: 2, data: asciiBytes('T') },
+        { tag: 0x0010, type: 2, count: 2, data: asciiBytes(meta.headingRef ?? 'T') },
         { tag: 0x0011, type: 5, count: 1, data: rationalsBytes([[Math.round(norm * 100), 100]]) },
       );
     }
@@ -257,7 +345,7 @@ export function parseExifGps(jpeg: Uint8Array): ParsedExifGps {
         off >= t && off + 8 <= jpeg.byteLength ? dv.getUint32(off, le) / Math.max(1, dv.getUint32(off + 4, le)) : 0;
       const dms = (off: number) =>
         off >= t && off + 24 <= jpeg.byteLength ? rat(off) + rat(off + 8) / 60 + rat(off + 16) / 3600 : null;
-      let latRef = 'N', lonRef = 'E', altRef = 0;
+      let latRef = 'N', lonRef = 'E', altRef = 0, hdgRef: 'T' | 'M' = 'T';
       let lat: number | null = null, lon: number | null = null, alt: number | null = null, hdg: number | null = null;
       const countG = dv.getUint16(gpsOff, le);
       for (let i = 0; i < countG; i++) {
@@ -271,12 +359,13 @@ export function parseExifGps(jpeg: Uint8Array): ParsedExifGps {
         else if (tag === 0x0004) lon = dms(t + val);
         else if (tag === 0x0005) altRef = jpeg[e + 8];
         else if (tag === 0x0006 && t + val + 8 <= jpeg.byteLength) alt = rat(t + val);
+        else if (tag === 0x0010) hdgRef = jpeg[e + 8] === 0x4d ? 'M' : 'T';
         else if (tag === 0x0011 && t + val + 8 <= jpeg.byteLength) hdg = rat(t + val);
       }
       if (lat != null && latRef === 'S') lat = -lat;
       if (lon != null && lonRef === 'W') lon = -lon;
       if (alt != null && altRef === 1) alt = -alt;
-      return { lon, lat, altitude: alt, headingDeg: hdg };
+      return { lon, lat, altitude: alt, headingDeg: hdg, ...(hdg == null ? {} : { headingRef: hdgRef }) };
     }
     pos += 2 + len;
   }

@@ -1,5 +1,6 @@
 import { formatPlane, planeFromNormal, screenNormal, type Plane } from '../geology';
 
+import { allowCompass, declination, setDeclination } from './compass';
 import { esc, icon } from './dom';
 import { toast } from './sheet';
 import { haptic } from './touch';
@@ -10,29 +11,13 @@ import { haptic } from './touch';
 // riferito al nord; su iPhone l'angolo α è relativo e si allinea al nord con webkitCompassHeading.
 // Il nord è quello magnetico: si aggiunge la declinazione impostata (positiva verso est).
 
-const DECL_KEY = 'rf.geo.declination';
 const N_SAMPLES = 25;
-
-function declination(): number {
-  try {
-    return Number(localStorage.getItem(DECL_KEY)) || 0;
-  } catch {
-    return 0;
-  }
-}
 
 /// Apre il clinometro; `onUse` riceve la giacitura (già corretta per la declinazione).
 export async function showClinometer(onUse: (p: Plane) => void) {
   // iPhone: il permesso va chiesto dentro il tocco che apre il clinometro.
-  const DOE = window.DeviceOrientationEvent as unknown as { requestPermission?: () => Promise<string> } | undefined;
-  if (!DOE) return toast('This device has no orientation sensors');
-  if (typeof DOE.requestPermission === 'function') {
-    try {
-      if ((await DOE.requestPermission()) !== 'granted') return toast('Motion access denied: allow it in Settings → RETROFIELD');
-    } catch {
-      /* già concesso o non richiesto */
-    }
-  }
+  if (!window.DeviceOrientationEvent) return toast('This device has no orientation sensors');
+  if (!(await allowCompass())) return toast('Motion access denied: allow it in Settings → RETROFIELD');
 
   const box = document.createElement('div');
   box.className = 'clino';
@@ -109,11 +94,7 @@ export async function showClinometer(onUse: (p: Plane) => void) {
   };
   $b('[data-x]').onclick = close;
   $b('#cl-decl').onchange = () => {
-    try {
-      localStorage.setItem(DECL_KEY, String(decl()));
-    } catch {
-      /* niente */
-    }
+    setDeclination(decl());
     samples.length = 0;
   };
   $b('#cl-hold').onclick = () => {

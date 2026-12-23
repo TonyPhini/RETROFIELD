@@ -68,3 +68,15 @@ near(m.plane.dip, 90, 2.5, 'vertical mean');
 assert.equal(fisherMean([]), null);
 
 console.log('geology: ok');
+
+// Dove guarda la fotocamera: telefono in piedi, coricato e piatto come una bussola.
+{
+  const { cameraHeading } = await import('../src/geology.ts');
+  const is = (a: number, b: number, what: string) => assert.ok(Math.abs(((a - b + 540) % 360) - 180) < 1e-6, `${what}: ${a} ≠ ${b}`);
+  is(cameraHeading(0, 90, 0), 0, 'upright, north');
+  is(cameraHeading(270, 90, 0), 90, 'upright, east');
+  is(cameraHeading(270, 60, 0), 90, 'tilted down, east');
+  is(cameraHeading(0, 0, -90), 90, 'on its side, east');
+  is(cameraHeading(270, 5, 0), 90, 'flat, top to the east');
+  console.log('camera heading: ok');
+}

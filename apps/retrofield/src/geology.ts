@@ -24,6 +24,13 @@ export function screenNormal(alpha: number, beta: number, gamma: number): V3 {
   return [cG * sA * sB + cA * sG, sA * sG - cA * cG * sB, cB * cG];
 }
 
+/// Dove guarda il telefono, dal nord in senso orario: la direzione della fotocamera sul retro o, se
+/// il telefono è tenuto piatto come una bussola, quella del suo lato alto.
+export function cameraHeading(alpha: number, beta: number, gamma: number): number {
+  const [x, y] = screenNormal(alpha, beta, gamma);
+  return Math.hypot(x, y) > 0.35 ? norm360(Math.atan2(-x, -y) * deg) : norm360(-alpha);
+}
+
 /// Giacitura del piano su cui è appoggiato il telefono (dorso o schermo sul piano).
 export function planeFromNormal(n: V3): Plane {
   let [x, y, z] = n;

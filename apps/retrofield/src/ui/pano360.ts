@@ -395,7 +395,8 @@ export function showGear360Geotag() {
         altitude: m.ele,
         headingDeg: m.headingDeg,
         timestampMs: m.timestampMs,
-        model: 'Samsung Gear 360 SM-C200',
+        make: 'SAMSUNG',
+        model: 'SM-C200',
       });
       const path = `foto/360_${Date.now()}_${Math.floor(Math.random() * 1000)}.jpg`;
       await files.put({ project: current.key, path, blob: tagged, uploaded: false });

@@ -33,12 +33,14 @@ import { stakeable, startStake } from './stake';
 import { activeMap, current, findLayer, gps, mode, objectUrls, pendingElevation, pendingQuality, setState } from './state';
 import { updateLinework } from './survey';
 import { openPanoViewer } from './pano360';
+import { magneticHeading } from './compass';
 import {
   applyPhotoExif,
-  getLiveHeadingDeg,
+  exifOf,
   photoStampEnabled,
   setPhotoStampEnabled,
   stampPhoto1Bit,
+  withPhotoFacts,
   type PhotoStampInfo,
 } from './photostamp';
 import { openPhotoSketch } from './sketch';
@@ -230,7 +232,8 @@ export function openForm(layerId: number, fid: number | null, geometry?: unknown
       elevation,
       lon,
       lat,
-      headingDeg: getLiveHeadingDeg(),
+      headingDeg: magneticHeading(),
+      headingRef: 'M',
       timestampMs: Date.now(),
     };
   };
@@ -283,7 +286,7 @@ export function openForm(layerId: number, fid: number | null, geometry?: unknown
           const cur = splitPhotos(input.value);
           const rec = await files.get(current.key, cur[idx]);
           if (!rec?.blob) return toast('Photo not available offline');
-          const stamped = await stampPhoto1Bit(rec.blob, buildStampInfo());
+          const stamped = await stampPhoto1Bit(rec.blob, await withPhotoFacts(buildStampInfo(), rec.blob));
           const newPath = `foto/${layer.id}_${Date.now()}_st.jpg`;
           await files.put({ project: current.key, path: newPath, blob: stamped, uploaded: false });
           taken.push(newPath);
@@ -311,8 +314,10 @@ export function openForm(layerId: number, fid: number | null, geometry?: unknown
           const oldPath = cur[idx];
           const rec = await files.get(current.key, oldPath);
           if (!rec?.blob) return toast('Photo not available offline');
-          const edited = await openPhotoSketch(rec.blob);
-          if (!edited) return;
+          const drawn = await openPhotoSketch(rec.blob);
+          if (!drawn) return;
+          // Lo schizzo ridisegna l'immagine: posizione, data e fotocamera sono quelle della foto.
+          const edited = await applyPhotoExif(drawn, exifOf(await withPhotoFacts(buildStampInfo(), rec.blob)));
           const newPath = `foto/${layer.id}_${Date.now()}_sk.jpg`;
           await files.put({ project: current.key, path: newPath, blob: edited, uploaded: false });
           taken.push(newPath);
@@ -332,20 +337,14 @@ export function openForm(layerId: number, fid: number | null, geometry?: unknown
       const stampInfo = buildStampInfo();
       const useStamp = photoStampEnabled();
       for (const file of picked) {
+        const info = await withPhotoFacts(stampInfo, file);
         const { blob: shrunk, isPano } = await shrinkPhoto(file);
         // Sui panorami 360° (rapporto 2:1, es. Gear 360 SM-C200) si scrivono i metadati EXIF GPS
         // senza dipingere la banda bianca sul polo inferiore della sfera (resta disponibile col tasto Stamp).
         const blob =
           useStamp && !isPano
-            ? await stampPhoto1Bit(shrunk, stampInfo)
-            : await applyPhotoExif(shrunk, {
-                lon: stampInfo.lon,
-                lat: stampInfo.lat,
-                altitude: stampInfo.elevation,
-                headingDeg: stampInfo.headingDeg,
-                timestampMs: stampInfo.timestampMs,
-                model: stampInfo.label,
-              });
+            ? await stampPhoto1Bit(shrunk, info)
+            : await applyPhotoExif(shrunk, exifOf(info));
         const ext = blob.type === 'image/jpeg' ? 'jpg' : (file.type.split('/')[1] || 'jpg').replace('jpeg', 'jpg');
         const path = `foto/${layer.id}_${Date.now()}_${Math.floor(Math.random() * 1000)}.${ext}`;
         await files.put({ project: current.key, path, blob, uploaded: false });
