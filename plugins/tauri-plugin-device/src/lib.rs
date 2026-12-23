@@ -13,10 +13,12 @@ mod desktop;
 #[cfg(mobile)]
 mod mobile;
 
+mod bytes;
 mod commands;
 mod error;
 mod models;
 
+pub use bytes::request_bytes;
 pub use error::{Error, Result};
 
 /// Cartella dei dati dell'app su Android (sotto c'è «Exports»): la dà Tauri all'avvio.
@@ -43,6 +45,7 @@ impl<R: Runtime, T: Manager<R>> crate::DeviceExt<R> for T {
 pub fn init<R: Runtime>() -> TauriPlugin<R> {
     Builder::new("device")
         .invoke_handler(tauri::generate_handler![
+            commands::bytes_part,
             commands::save_export,
             commands::share,
             commands::screenshot,

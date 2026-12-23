@@ -4,6 +4,7 @@ Funzioni native del telefono: esportazione e condivisione file, screenshot, mail
 
 #### This default permission set includes the following:
 
+- `allow-bytes-part`
 - `allow-save-export`
 - `allow-share`
 - `allow-screenshot`
@@ -30,6 +31,32 @@ Funzioni native del telefono: esportazione e condivisione file, screenshot, mail
 <th>Description</th>
 </tr>
 
+
+<tr>
+<td>
+
+`device:allow-bytes-part`
+
+</td>
+<td>
+
+Enables the bytes_part command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`device:deny-bytes-part`
+
+</td>
+<td>
+
+Denies the bytes_part command without any pre-configured scope.
+
+</td>
+</tr>
 
 <tr>
 <td>

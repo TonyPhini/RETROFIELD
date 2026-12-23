@@ -3,7 +3,7 @@
 // cartella Exports (visibile in File → Sul mio iPhone → RETROFIELD) e si apre il foglio di
 // condivisione nativo di iOS; nel browser si usa quello della pagina o il download.
 
-import { invoke } from './invoke';
+import { invoke, invokeBytes } from './invoke';
 
 import { inApp } from './api';
 import { crsSystem, fromWgs84 } from './geodesy';
@@ -211,9 +211,7 @@ export async function shareFiles(files: File[]): Promise<ShareOutcome> {
     try {
       for (const f of files)
         paths.push(
-          await invoke<string>('plugin:device|save_export', new Uint8Array(await f.arrayBuffer()), {
-            headers: { 'x-name': encodeURIComponent(f.name) },
-          }),
+          await invokeBytes<string>('plugin:device|save_export', f, { 'x-name': encodeURIComponent(f.name) }),
         );
       const r = await invoke<{ completed: boolean }>('plugin:device|share', { paths });
       return r.completed ? 'shared' : 'cancelled';

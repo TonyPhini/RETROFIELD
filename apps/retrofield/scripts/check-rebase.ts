@@ -57,4 +57,8 @@ assert.equal(after.maps[0].layers[0].dataset.features[3], held);
 held.attrs = [{ Text: 'scritto nella scheda' }];
 heldLayer.dataset.features.push(f(10, 'nuovo'));
 assert.match(show(after)[0], /8=scritto nella scheda .*10=nuovo/);
+
+// Se nessun numero è cambiato la ricevuta non ne parla: il progetto resta com'è.
+assert.deepEqual(renumber(sent, {}), sent);
+assert.deepEqual(adopt(structuredClone(sent), structuredClone(sent), {}), sent);
 console.log('rebase: ok');

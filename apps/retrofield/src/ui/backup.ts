@@ -1,4 +1,4 @@
-import { invoke } from '../invoke';
+import { invokeBytes } from '../invoke';
 import { inApp } from '../api';
 import { logEvent } from '../bugreport';
 import { projects } from '../store';
@@ -58,7 +58,7 @@ export async function backupNow() {
     }
     const name = backupName(p.title, tag);
     const bytes = new TextEncoder().encode(JSON.stringify(p.local));
-    const path = await invoke<string>('plugin:device|save_export', bytes, { headers: { 'x-name': encodeURIComponent(name) } });
+    const path = await invokeBytes<string>('plugin:device|save_export', bytes, { 'x-name': encodeURIComponent(name) });
     lastBackup = { at: Date.now(), file: path };
   } catch (e) {
     dirty = true;

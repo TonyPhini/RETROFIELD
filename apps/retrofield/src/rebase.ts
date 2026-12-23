@@ -6,14 +6,15 @@ import type { Feature, Layer, Project } from './rgis';
 
 export interface Renumbering {
   /// `layer` è l'id del layer dopo la sincronizzazione.
-  renumbered: { map: number; layer: number; old_id: number; new_id: number }[];
+  /// Manca nelle ricevute, se nessun numero è cambiato.
+  renumbered?: { map: number; layer: number; old_id: number; new_id: number }[];
   renumbered_layers?: { map: number; old_id: number; new_id: number }[];
 }
 
 /// Le funzioni che danno l'id nuovo di un layer e di un elemento.
 export function renumbering(r: Renumbering) {
   const layers = new Map((r.renumbered_layers ?? []).map((x) => [`${x.map}/${x.old_id}`, x.new_id]));
-  const features = new Map(r.renumbered.map((x) => [`${x.map}/${x.layer}/${x.old_id}`, x.new_id]));
+  const features = new Map((r.renumbered ?? []).map((x) => [`${x.map}/${x.layer}/${x.old_id}`, x.new_id]));
   const layer = (map: number, id: number) => layers.get(`${map}/${id}`) ?? id;
   return {
     layer,
@@ -34,7 +35,7 @@ export function renumber(project: Project, r: Renumbering, sent: Project = proje
         const before = sent.maps[i]?.layers.find((x) => x.id === l.id);
         const wasSent = new Set(before?.dataset.features.map((f) => f.id));
         const next = l.dataset.features.map((f) => (wasSent.has(f.id) ? ids.feature(i, l.id, f.id) : null));
-        const moved = r.renumbered.some((x) => x.map === i && x.layer === ids.layer(i, l.id));
+        const moved = r.renumbered?.some((x) => x.map === i && x.layer === ids.layer(i, l.id));
         let last = Math.max(highest(next), highest(l.dataset.features.map((f) => f.id)));
         const features = l.dataset.features.map((f, k): Feature => ({ ...f, id: next[k] ?? (moved ? ++last : f.id) }));
         return { ...l, id: ids.layer(i, l.id), dataset: { ...l.dataset, features } };

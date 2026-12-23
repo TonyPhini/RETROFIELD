@@ -4,7 +4,7 @@
 
 import * as maplibregl from 'maplibre-gl';
 import { inApp } from './api';
-import { invoke } from './invoke';
+import { invoke, invokeBytes } from './invoke';
 
 export const LOCAL_PROTOCOL = 'rflocal';
 
@@ -232,9 +232,8 @@ function saveEnabledIds(ids: string[]) {
 export async function importLocalMap(file: File): Promise<LocalMapEntry> {
   if (/\.mbtiles$/i.test(file.name)) {
     if (!inApp) throw new Error('MBTiles files require the iPhone or Android app (use .pmtiles in the browser)');
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    const meta = await invoke<Omit<LocalMapEntry, 'kind' | 'enabled'>>('mbtiles_import', bytes, {
-      headers: { 'x-name': encodeURIComponent(file.name.replace(/\.mbtiles$/i, '')) },
+    const meta = await invokeBytes<Omit<LocalMapEntry, 'kind' | 'enabled'>>('mbtiles_import', file, {
+      'x-name': encodeURIComponent(file.name.replace(/\.mbtiles$/i, '')),
     });
     const ids = [...new Set([...loadEnabledIds(), meta.id])];
     saveEnabledIds(ids);

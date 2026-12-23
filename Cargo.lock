@@ -3996,7 +3996,9 @@ dependencies = [
 name = "tauri-plugin-device"
 version = "0.3.4"
 dependencies = [
+ "base64 0.23.1",
  "serde",
+ "serde_json",
  "tauri",
  "tauri-plugin",
  "thiserror 2.0.21",

@@ -3,7 +3,7 @@
 // - cartella cloud WebDAV/Nextcloud (crates/retrofield-sync), con i comandi nativi di
 //   Tauri: solo nell'app, perché dal browser il CORS blocca le chiamate WebDAV.
 
-import { allowLocalNetwork, invoke } from './invoke';
+import { allowLocalNetwork, invoke, invokeBytes } from './invoke';
 
 import type { Renumbering } from './rebase';
 import type { Project } from './rgis';
@@ -165,11 +165,11 @@ async function request(method: string, path: string, body?: BodyInit, json = tru
 /// tauri:// WebKit può bloccare l'HTTP in chiaro verso il server in rete locale.
 async function nativeRequest(method: string, url: string, headers: Record<string, string>, body?: BodyInit): Promise<Response> {
   await allowLocalNetwork(url);
-  const bytes = body == null ? new Uint8Array() : new Uint8Array(await new Response(body).arrayBuffer());
+  const blob = body == null ? new Blob() : await new Response(body).blob();
   const h = (v: string) => encodeURIComponent(v);
-  const data = await native<ArrayBuffer>('server_request', bytes, {
-    headers: { 'x-method': method, 'x-url': h(url), 'x-headers': h(JSON.stringify(headers)) },
-  });
+  const data = await readable(
+    invokeBytes<ArrayBuffer>('server_request', blob, { 'x-method': method, 'x-url': h(url), 'x-headers': h(JSON.stringify(headers)) }),
+  );
   return new Response(data.byteLength ? data : null, { status: data.byteLength ? 200 : 204 });
 }
 
@@ -215,14 +215,18 @@ function folderArgs() {
 }
 
 /// Gli errori dei comandi nativi arrivano come testo già leggibile.
-async function native<T>(cmd: string, args: Parameters<typeof invoke>[1], options?: Parameters<typeof invoke>[2]): Promise<T> {
-  // Una cartella WebDAV può stare su un disco di rete dell'ufficio.
-  if (cmd.startsWith('cloud_')) await allowLocalNetwork(loadSettings().webdavUrl);
+async function readable<T>(reply: Promise<T>): Promise<T> {
   try {
-    return await invoke<T>(cmd, args, options);
+    return await reply;
   } catch (e) {
     throw new Error(typeof e === 'string' ? e : (e as Error).message);
   }
+}
+
+async function native<T>(cmd: string, args: Parameters<typeof invoke>[1]): Promise<T> {
+  // Una cartella WebDAV può stare su un disco di rete dell'ufficio.
+  await allowLocalNetwork(loadSettings().webdavUrl);
+  return readable(invoke<T>(cmd, args));
 }
 
 const cloud = {
@@ -240,9 +244,10 @@ const cloud = {
     const { folder, author } = folderArgs();
     // Le intestazioni accettano solo ASCII: i valori viaggiano codificati.
     const h = (v: string) => encodeURIComponent(v);
-    await native<void>('cloud_put_file', new Uint8Array(await blob.arrayBuffer()), {
-      headers: { 'x-folder': h(JSON.stringify(folder)), 'x-author': h(author), 'x-project': h(name), 'x-path': h(path) },
-    });
+    await allowLocalNetwork(loadSettings().webdavUrl);
+    await readable(
+      invokeBytes<void>('cloud_put_file', blob, { 'x-folder': h(JSON.stringify(folder)), 'x-author': h(author), 'x-project': h(name), 'x-path': h(path) }),
+    );
   },
   getFile: async (name: string, path: string) =>
     new Blob([await native<ArrayBuffer>('cloud_get_file', { ...folderArgs(), name, path })]),

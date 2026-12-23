@@ -1,4 +1,5 @@
 const COMMANDS: &[&str] = &[
+    "bytes_part",
     "save_export",
     "share",
     "screenshot",

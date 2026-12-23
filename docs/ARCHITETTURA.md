@@ -153,6 +153,15 @@ retrofield cloud versions <cartella> <nome>
   dall'app). Android: Bluetooth classico e BLE. iPhone: solo BLE (limite di Apple sul
   Bluetooth classico senza certificazione MFi).
 
+### File verso il codice nativo
+
+Su Android Tauri non sa passare il corpo di una richiesta in byte: arrivava vuoto o come elenco di
+numeri. L'interfaccia usa quindi `invokeBytes` (`src/invoke.ts`): sull'iPhone i byte vanno nel corpo
+come prima, su Android a pezzi in Base64 (`bytes_part`), e in tutti e due i casi i comandi nativi li
+leggono con `tauri_plugin_device::request_bytes`. `invoke` accetta solo oggetti: passare byte è un
+errore di TypeScript. Vale per server di sync, cartella condivisa, foto, esportazioni, copia di
+sicurezza e mappe offline.
+
 ### Codice dell'interfaccia (`apps/retrofield/src`)
 
 - `main.ts` carica i moduli di `ui/` e apre l'ultimo progetto; i file in `src/` (rgis, topo,

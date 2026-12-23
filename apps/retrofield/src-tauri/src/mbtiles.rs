@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use rusqlite::Connection;
 use serde::Serialize;
-use tauri::ipc::{InvokeBody, Request, Response};
+use tauri::ipc::{Request, Response};
 use tauri::{AppHandle, Manager, Runtime};
 
 #[derive(Serialize)]
@@ -45,6 +45,9 @@ fn safe_id(id: &str) -> Result<&str, String> {
 
 fn read_meta(path: &Path, id: String) -> Result<MbTilesMeta, String> {
     let conn = Connection::open(path).map_err(|e| format!("cannot open MBTiles: {e}"))?;
+    // SQLite apre qualsiasi file: che sia una mappa si vede solo leggendola.
+    conn.prepare("SELECT zoom_level, tile_column, tile_row, tile_data FROM tiles LIMIT 1")
+        .map_err(|_| "this file is not an MBTiles map, or it is damaged")?;
     let get_val = |key: &str| -> Option<String> {
         conn.query_row("SELECT value FROM metadata WHERE name = ?1", [key], |r| {
             r.get(0)
@@ -90,25 +93,15 @@ pub async fn mbtiles_import<R: Runtime>(
     app: AppHandle<R>,
     request: Request<'_>,
 ) -> Result<MbTilesMeta, String> {
-    let (name, bytes): (String, Vec<u8>) = match request.body() {
-        InvokeBody::Raw(raw) => {
-            let hdr = request
-                .headers()
-                .get("x-name")
-                .and_then(|v| v.to_str().ok())
-                .unwrap_or("offline_map");
-            let decoded = percent_encoding::percent_decode_str(hdr)
-                .decode_utf8_lossy()
-                .into_owned();
-            (decoded, raw.clone())
-        }
-        InvokeBody::Json(val) => {
-            let n = val["name"].as_str().unwrap_or("offline_map").to_string();
-            let b: Vec<u8> = serde_json::from_value(val["bytes"].clone())
-                .map_err(|e| format!("invalid mbtiles bytes: {e}"))?;
-            (n, b)
-        }
-    };
+    let name = request
+        .headers()
+        .get("x-name")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("offline_map");
+    let name = percent_encoding::percent_decode_str(name)
+        .decode_utf8_lossy()
+        .into_owned();
+    let bytes = tauri_plugin_device::request_bytes(&request).map_err(|e| e.to_string())?;
     let dir = mbtiles_dir(&app)?;
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -196,4 +189,29 @@ pub async fn mbtiles_delete<R: Runtime>(app: AppHandle<R>, id: String) -> Result
         std::fs::remove_file(path).map_err(|e| e.to_string())?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_real_maps_are_accepted() {
+        let path =
+            std::env::temp_dir().join(format!("retrofield-mb-{}.mbtiles", std::process::id()));
+        std::fs::write(&path, [1, 2, 3]).unwrap();
+        assert!(read_meta(&path, "a".into()).is_err());
+        std::fs::remove_file(&path).unwrap();
+        Connection::open(&path)
+            .unwrap()
+            .execute_batch(
+                "CREATE TABLE metadata (name TEXT, value TEXT);
+                 INSERT INTO metadata VALUES ('name', 'Roio'), ('maxzoom', '20');
+                 CREATE TABLE tiles (zoom_level INT, tile_column INT, tile_row INT, tile_data BLOB);",
+            )
+            .unwrap();
+        let meta = read_meta(&path, "b".into()).unwrap();
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!((meta.name.as_str(), meta.max_zoom), ("Roio", 20));
+    }
 }

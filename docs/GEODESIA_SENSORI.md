@@ -147,6 +147,10 @@ Funzioni in app:
 - **controllo giornaliero**: ripetizione di punti noti, scarto registrato nel progetto;
 - **antenna**: altezza palina + offset del centro di fase (fatto: le quote del ricevitore sono
   portate a terra, campo `gnss_ant`; il profilo per modello di antenna è ancora da fare).
+  L'offset parte da 0: va scritto a mano nelle impostazioni del ricevitore. Per GeoMax Zenith10/20
+  un lavoro di X-PAD riporta L1 78,1 mm e L2 82,1 mm sopra l'ARP (dicembre 2026); se il ricevitore
+  dà la quota del centro di fase, lasciarlo a 0 sposta le quote di circa 8 cm. Da verificare su un
+  punto noto prima di usarlo.
 
 ## 4. Ricognizione e frammenti: il "punto in un tocco"
 

@@ -1,7 +1,7 @@
 import { inApp, loadSettings } from '../api';
 import { EXPORTS_WHERE, shareFiles } from '../export';
 import { logEvent, reportText } from '../bugreport';
-import { invoke } from '../invoke';
+import { invoke, invokeBytes } from '../invoke';
 
 import { currentCrs } from './coords';
 import { $, esc, icon } from './dom';
@@ -105,7 +105,7 @@ function showBugReport(shot: string | null, stamp: string) {
       }
       const paths: string[] = [];
       for (const f of [txt, ...images])
-        paths.push(await invoke<string>('plugin:device|save_export', new Uint8Array(await f.arrayBuffer()), { headers: { 'x-name': encodeURIComponent(f.name) } }));
+        paths.push(await invokeBytes<string>('plugin:device|save_export', f, { 'x-name': encodeURIComponent(f.name) }));
       if (shot) paths.push(shot);
       const r = await invoke<{ result: string }>('plugin:device|mail', { to: to ? [to] : [], subject, body, paths });
       if (r.result === 'unavailable') {

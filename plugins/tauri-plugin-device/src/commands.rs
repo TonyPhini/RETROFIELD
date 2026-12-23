@@ -132,6 +132,12 @@ fn safe_file_name(name: &str) -> String {
     }
 }
 
+/// Un pezzo di un file, su Android (vedi bytes.rs).
+#[command]
+pub(crate) async fn bytes_part(id: String, offset: usize, data_b64: String) -> Result<()> {
+    crate::bytes::add(id, offset, &data_b64)
+}
+
 /// Salva un file esportato dall'app: byte nel corpo della richiesta, nome nell'intestazione
 /// `x-name` (codificato come in un URL). Restituisce il percorso, da passare a `share`.
 #[command]
@@ -142,11 +148,7 @@ pub(crate) async fn save_export(request: tauri::ipc::Request<'_>) -> Result<Stri
         .and_then(|v| v.to_str().ok())
         .map(percent_decode)
         .ok_or_else(|| crate::Error::BadRequest("missing file name".into()))?;
-    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
-        return Err(crate::Error::BadRequest(
-            "the file must be sent as bytes".into(),
-        ));
-    };
+    let bytes = crate::request_bytes(&request)?;
     let dir = exports_dir();
     std::fs::create_dir_all(&dir)?;
     let path = dir.join(safe_file_name(&name));

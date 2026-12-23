@@ -522,6 +522,15 @@ await step('sync with a colleague: order kept, a lost answer doubles nothing, an
   once(server, [...mine, 'BR1'], 'server');
   const order = [...server].sort((a, b) => a.id - b.id).map((x) => x.name).filter((n) => mine.includes(n));
   check(order.join() === mine.join(), `order ${order} instead of ${mine}`);
+  // La risposta si perde e nessun numero cambia.
+  const alone = await add();
+  loseAnswer = true;
+  await click('#btn-sync', 2000);
+  check(!loseAnswer, 'the answer was not lost');
+  await click('#btn-sync', 2000);
+  check(/Synced|Updated|up to date/i.test(await toast()), `lost answer with nothing renumbered: ${await toast()}`);
+  once(points((await latest()).project).list, [...mine, alone, 'BR1'], 'server');
+  mine.push(alone);
   // La risposta si perde; il collega va avanti e io pure.
   const lost = await add();
   await colleague('BR2');

@@ -10,7 +10,7 @@ mod ntrip;
 use retrofield_sync::{AnyFolder, GoogleDrive, LocalFolder, Remote, SyncResult, Upload, WebDav};
 use rgis_core::{Applied, Project};
 use serde::{Deserialize, Serialize};
-use tauri::ipc::{InvokeBody, Request};
+use tauri::ipc::Request;
 
 /// La cartella cloud come la descrivono le impostazioni dell'app.
 #[derive(Deserialize)]
@@ -167,11 +167,9 @@ fn ipc_header(request: &Request<'_>, name: &str) -> CmdResult<String> {
 async fn cloud_put_file(request: Request<'_>) -> CmdResult<()> {
     let header = |name: &str| ipc_header(&request, name);
     let folder: FolderConfig = serde_json::from_str(&header("x-folder")?).map_err(text)?;
-    let InvokeBody::Raw(data) = request.body() else {
-        return Err("the photo must be sent as bytes".into());
-    };
+    let data = tauri_plugin_device::request_bytes(&request).map_err(text)?;
     remote(folder, header("x-author")?)?
-        .put_file(&header("x-project")?, &header("x-path")?, data.clone())
+        .put_file(&header("x-project")?, &header("x-path")?, data)
         .await
         .map_err(text)
 }
@@ -221,10 +219,9 @@ async fn server_request(request: Request<'_>) -> CmdResult<tauri::ipc::Response>
     for (k, v) in headers {
         req = req.header(k, v);
     }
-    if let InvokeBody::Raw(data) = request.body() {
-        if !data.is_empty() {
-            req = req.body(data.clone());
-        }
+    let data = tauri_plugin_device::request_bytes(&request).map_err(text)?;
+    if !data.is_empty() {
+        req = req.body(data);
     }
     let res = req.send().await.map_err(|e| {
         if e.is_timeout() {
@@ -239,7 +236,7 @@ async fn server_request(request: Request<'_>) -> CmdResult<tauri::ipc::Response>
         return Err(serde_json::from_slice::<serde_json::Value>(&bytes)
             .ok()
             .and_then(|v| v["error"].as_str().map(String::from))
-            .unwrap_or_else(|| format!("Errore {status}")));
+            .unwrap_or_else(|| format!("Server error {status}")));
     }
     Ok(tauri::ipc::Response::new(bytes.to_vec()))
 }
