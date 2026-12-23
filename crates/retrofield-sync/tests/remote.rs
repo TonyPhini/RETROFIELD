@@ -1,8 +1,8 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use rgis_core::{AttrValue, Feature, Project};
 use retrofield_sync::{Error, Folder, LocalFolder, MemoryFolder, Remote};
+use rgis_core::{AttrValue, Feature, Project};
 use serde_json::json;
 
 fn project() -> Project {
@@ -104,7 +104,10 @@ async fn two_surveyors_from_the_same_version() {
     let authors: Vec<_> = meta.versions.iter().map(|v| v.author.as_str()).collect();
     assert_eq!(authors, vec!["marco", "marco", "giulia"]);
     // Nessun lucchetto rimasto.
-    assert!(folder.get("prova/retrofield.lock").await.unwrap().is_none());
+    assert_eq!(
+        folder.list("prova").await.unwrap(),
+        vec!["project.json", "versions"]
+    );
 }
 
 #[tokio::test]
@@ -142,7 +145,10 @@ async fn a_fresh_lock_blocks_a_stale_one_does_not() {
         serde_json::to_vec(&json!({"owner": "marco (altro telefono)", "since": since})).unwrap()
     };
 
-    folder.put("prova/retrofield.lock", lock(now)).await.unwrap();
+    folder
+        .put("prova/retrofield.lock", lock(now))
+        .await
+        .unwrap();
     match campo.sync("prova", 1, &base, &local).await {
         Err(Error::Locked { owner, .. }) => assert!(owner.starts_with("marco")),
         other => panic!("atteso Locked, ottenuto {other:?}"),
@@ -175,8 +181,9 @@ async fn an_interrupted_version_is_never_seen() {
     let mut local = base.clone();
     add_point(&mut local, 2, "Nuovo");
     let r = campo.sync("prova", 1, &base, &local).await.unwrap();
-    assert_eq!(r.version, 2);
-    assert_eq!(campo.version("prova", 2).await.unwrap(), r.project);
+    // Il numero di quella a metà non si riusa: chi l'ha scritta potrebbe non essere spento.
+    assert_eq!(r.version, 3);
+    assert_eq!(campo.latest("prova").await.unwrap(), (3, r.project));
 }
 
 #[tokio::test]

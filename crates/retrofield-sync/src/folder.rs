@@ -16,6 +16,48 @@ pub trait Folder: Send + Sync {
     fn delete(&self, path: &str) -> impl Future<Output = Result<()>> + Send;
     /// Nomi dei file e delle cartelle contenuti in `dir` (`""` = la cartella principale).
     fn list(&self, dir: &str) -> impl Future<Output = Result<Vec<String>>> + Send;
+
+    /// Come `get`, con l'etichetta del contenuto se la cartella ne ha una (ETag di WebDAV):
+    /// serve a `replace`.
+    fn look(&self, path: &str) -> impl Future<Output = Result<Option<Seen>>> + Send {
+        async move { Ok(self.get(path).await?.map(|data| Seen { data, tag: None })) }
+    }
+
+    /// Crea il file; falso, senza toccarlo, se esiste già. Dove la cartella non sa farlo in un
+    /// colpo solo (Google Drive) resta un istante fra il controllo e la scrittura.
+    fn create(&self, path: &str, data: Vec<u8>) -> impl Future<Output = Result<bool>> + Send {
+        async move {
+            if self.get(path).await?.is_some() {
+                return Ok(false);
+            }
+            self.put(path, data).await?;
+            Ok(true)
+        }
+    }
+
+    /// Sovrascrive il file solo se è ancora quello visto con `look`; falso, senza toccarlo, se
+    /// nel frattempo è cambiato. Lo stesso istante di `create` dove non c'è un'etichetta.
+    fn replace(
+        &self,
+        path: &str,
+        seen: &Seen,
+        data: Vec<u8>,
+    ) -> impl Future<Output = Result<bool>> + Send {
+        async move {
+            if self.get(path).await?.as_deref() != Some(&seen.data[..]) {
+                return Ok(false);
+            }
+            self.put(path, data).await?;
+            Ok(true)
+        }
+    }
+}
+
+/// Un file letto con [`Folder::look`].
+#[derive(Debug, Clone)]
+pub struct Seen {
+    pub data: Vec<u8>,
+    pub tag: Option<String>,
 }
 
 /// La stessa cartella usata da più parti (per esempio due `Remote` nei test).
@@ -34,6 +76,18 @@ impl<T: Folder> Folder for std::sync::Arc<T> {
 
     async fn list(&self, dir: &str) -> Result<Vec<String>> {
         (**self).list(dir).await
+    }
+
+    async fn look(&self, path: &str) -> Result<Option<Seen>> {
+        (**self).look(path).await
+    }
+
+    async fn create(&self, path: &str, data: Vec<u8>) -> Result<bool> {
+        (**self).create(path, data).await
+    }
+
+    async fn replace(&self, path: &str, seen: &Seen, data: Vec<u8>) -> Result<bool> {
+        (**self).replace(path, seen, data).await
     }
 }
 
@@ -78,6 +132,23 @@ impl Folder for LocalFolder {
         tokio::fs::write(&tmp, data).await?;
         tokio::fs::rename(&tmp, &full).await?;
         Ok(())
+    }
+
+    async fn create(&self, path: &str, data: Vec<u8>) -> Result<bool> {
+        let full = self.full(path)?;
+        if let Some(parent) = full.parent() {
+            tokio::fs::create_dir_all(parent).await?;
+        }
+        let mut options = tokio::fs::OpenOptions::new();
+        let mut file = match options.write(true).create_new(true).open(&full).await {
+            Ok(file) => file,
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => return Ok(false),
+            Err(e) => return Err(e.into()),
+        };
+        use tokio::io::AsyncWriteExt;
+        file.write_all(&data).await?;
+        file.sync_all().await?;
+        Ok(true)
     }
 
     async fn delete(&self, path: &str) -> Result<()> {
@@ -126,6 +197,26 @@ impl Folder for MemoryFolder {
         check_path(path)?;
         self.files.lock().unwrap().insert(path.to_string(), data);
         Ok(())
+    }
+
+    async fn create(&self, path: &str, data: Vec<u8>) -> Result<bool> {
+        check_path(path)?;
+        let mut files = self.files.lock().unwrap();
+        if files.contains_key(path) {
+            return Ok(false);
+        }
+        files.insert(path.to_string(), data);
+        Ok(true)
+    }
+
+    async fn replace(&self, path: &str, seen: &Seen, data: Vec<u8>) -> Result<bool> {
+        check_path(path)?;
+        let mut files = self.files.lock().unwrap();
+        if files.get(path) != Some(&seen.data) {
+            return Ok(false);
+        }
+        files.insert(path.to_string(), data);
+        Ok(true)
     }
 
     async fn delete(&self, path: &str) -> Result<()> {
@@ -191,6 +282,30 @@ impl Folder for AnyFolder {
             AnyFolder::Local(f) => f.list(dir).await,
             AnyFolder::WebDav(f) => f.list(dir).await,
             AnyFolder::GoogleDrive(f) => f.list(dir).await,
+        }
+    }
+
+    async fn look(&self, path: &str) -> Result<Option<Seen>> {
+        match self {
+            AnyFolder::Local(f) => f.look(path).await,
+            AnyFolder::WebDav(f) => f.look(path).await,
+            AnyFolder::GoogleDrive(f) => f.look(path).await,
+        }
+    }
+
+    async fn create(&self, path: &str, data: Vec<u8>) -> Result<bool> {
+        match self {
+            AnyFolder::Local(f) => f.create(path, data).await,
+            AnyFolder::WebDav(f) => f.create(path, data).await,
+            AnyFolder::GoogleDrive(f) => f.create(path, data).await,
+        }
+    }
+
+    async fn replace(&self, path: &str, seen: &Seen, data: Vec<u8>) -> Result<bool> {
+        match self {
+            AnyFolder::Local(f) => f.replace(path, seen, data).await,
+            AnyFolder::WebDav(f) => f.replace(path, seen, data).await,
+            AnyFolder::GoogleDrive(f) => f.replace(path, seen, data).await,
         }
     }
 }

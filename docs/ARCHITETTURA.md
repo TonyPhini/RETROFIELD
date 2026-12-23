@@ -68,7 +68,7 @@ Gli attributi nel `.rgis` sono posizionali; il core li abbina sempre per **nome 
 quindi il merge regge anche se in ufficio si aggiunge o si riordina un campo.
 
 Con la **cartella cloud** non c'è un server che fa da arbitro: il merge lo fa il dispositivo
-(stesso `rgis-core`) e un file `retrofield.lock` evita che due dispositivi scrivano insieme.
+(stesso `rgis-core`) e un biglietto per dispositivo evita che due scrivano insieme.
 Va bene per squadre piccole; per molti rilevatori insieme serve il server.
 
 ## Sync con cartella cloud
@@ -77,7 +77,7 @@ Va bene per squadre piccole; per molti rilevatori insieme serve il server.
 <cartella>/<progetto>/project.json          cronologia (come il server: autore, ora, +~-)
 <cartella>/<progetto>/versions/v0001.rgis   una copia per versione, mai modificata
 <cartella>/<progetto>/files/foto/…          foto (nomi unici, caricate prima del sync)
-<cartella>/<progetto>/retrofield.lock        chi sta scrivendo, con l'ora
+<cartella>/<progetto>/<dispositivo>.lock   chi sta scrivendo, con l'ora
 ```
 
 1. si caricano le foto nuove;
@@ -86,9 +86,16 @@ Va bene per squadre piccole; per molti rilevatori insieme serve il server.
    `vNNNN.rgis` e poi `project.json`, si lascia il lucchetto.
 
 Chi legge segue solo `project.json`, quindi una versione scritta a metà (telefono spento)
-non viene mai vista. Il lucchetto non è atomico (Google Drive e molti WebDAV non lo
-permettono): dopo averlo scritto si aspetta 1,5 s e lo si rilegge; un lucchetto più vecchio
-di 2 minuti è di un dispositivo interrotto e si ignora.
+non viene mai vista. Google Drive e molti WebDAV non sanno creare un file in modo atomico, quindi
+il lucchetto non è un file solo: ogni dispositivo scrive un biglietto **suo**, aspetta 1,5 s e poi
+guarda se ce ne sono altri. Di due che arrivano insieme almeno uno vede l'altro, per quanto lenta sia
+la rete, e si ritira; riprova da solo fino a 5 volte prima di dirlo all'utente. Il biglietto si
+rinnova ogni 30 s finché dura il caricamento; uno più vecchio di 2 minuti è di un dispositivo
+interrotto e si toglie. Per i casi che restano (orologi sbagliati, un telefono creduto spento) una
+versione non ne sovrascrive mai un'altra e `project.json` si scrive solo se è ancora quello letto
+(`If-Match` sui WebDAV che danno un ETag, confronto subito prima negli altri), altrimenti si
+rifonde. ⚠️ Le app fino alla 0.3.4 usano ancora `retrofield.lock` e non vedono i biglietti: su una
+cartella condivisa vanno aggiornati tutti i telefoni.
 
 Prima di caricare, il progetto locale viene controllato (`Project::validate`): se un layer
 ha due elementi con lo stesso id la sincronizzazione si ferma, perché il confronto per id

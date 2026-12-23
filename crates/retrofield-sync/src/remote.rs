@@ -4,7 +4,7 @@
 //! <cartella>/<progetto>/project.json          cronologia delle versioni (come il server)
 //! <cartella>/<progetto>/versions/v0001.rgis   una copia completa per versione, mai modificata
 //! <cartella>/<progetto>/files/...             foto e allegati (nomi unici, mai sovrascritti)
-//! <cartella>/<progetto>/retrofield.lock        chi sta scrivendo una versione nuova
+//! <cartella>/<progetto>/<dispositivo>.lock   chi sta scrivendo una versione nuova
 //! ```
 //!
 //! Sincronizzare = partire dalla versione `base` scaricata, prendere il lucchetto,
@@ -12,9 +12,15 @@
 //! `project.json`, lasciare il lucchetto. Chi legge segue solo `project.json`, quindi
 //! una versione a metà (dispositivo spento durante la scrittura) non viene mai vista.
 //!
-//! Il lucchetto è un file: su Google Drive e su molti server WebDAV non c'è un modo
-//! atomico di crearlo, quindi dopo averlo scritto si aspetta un attimo e lo si rilegge.
-//! Basta per squadre piccole; per molti rilevatori insieme serve `retrofield-server`.
+//! Su Google Drive e su alcuni server WebDAV non c'è un modo atomico di creare un file, quindi
+//! il lucchetto non può essere un file solo: chi ha la rete lenta sovrascriverebbe quello di un
+//! altro dopo che l'altro l'ha già controllato. Ogni dispositivo scrive invece un biglietto
+//! **suo** e *poi* guarda se ce ne sono altri: di due che arrivano insieme almeno uno vede
+//! l'altro, per quanto lenta sia la rete, e si ritira. Chi lavora a lungo rinnova il biglietto.
+//!
+//! Resta il caso di un dispositivo creduto spento (biglietto scaduto, orologio sbagliato) che
+//! riprende a scrivere. Per questo una versione non ne sovrascrive mai un'altra e `project.json`
+//! si scrive solo se è ancora quello letto (`Folder::replace`); altrimenti si rifonde.
 
 use std::time::Duration;
 
@@ -22,14 +28,24 @@ use rgis_core::merge::Renumbered;
 use rgis_core::{diff, merge, Conflict, Project};
 use serde::{Deserialize, Serialize};
 
-use crate::{folder::Folder, now, Error, Result};
+use crate::{
+    folder::{Folder, Seen},
+    now, Error, Result,
+};
 
 const META: &str = "project.json";
-const LOCK: &str = "retrofield.lock";
+/// I biglietti stanno accanto a `project.json` e non in una cartella loro: su Google Drive due
+/// dispositivi potrebbero crearne due con lo stesso nome e non vedersi. Così si vede anche
+/// `retrofield.lock`, il lucchetto delle versioni fino alla 0.3.4.
+const LOCK: &str = ".lock";
 /// Un lucchetto più vecchio di così è di un dispositivo che si è interrotto: si ignora.
 const LOCK_TTL_SECS: u64 = 120;
+/// Quante volte si riprova se un altro dispositivo sta scrivendo, prima di dirlo all'utente.
+const LOCK_ATTEMPTS: u32 = 5;
+/// Quante volte si rifonde se `project.json` cambia mentre si scrive.
+const WRITE_ATTEMPTS: u32 = 4;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct VersionInfo {
     pub version: u32,
     pub author: String,
@@ -78,7 +94,10 @@ pub struct Remote<F: Folder> {
     /// Identifica questo dispositivo nel lucchetto (due dispositivi dello stesso utente
     /// non devono scambiarsi il lucchetto).
     owner: String,
-    /// Attesa tra la scrittura del lucchetto e la sua verifica.
+    /// Il nome del suo biglietto.
+    ticket: String,
+    /// Attesa tra la scrittura del biglietto e la ricerca degli altri: le cartelle cloud possono
+    /// metterci un momento a elencare un file appena scritto.
     pub lock_settle: Duration,
 }
 
@@ -100,11 +119,13 @@ impl<F: Folder> Remote<F> {
         let nanos = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.subsec_nanos());
-        let owner = format!("{author} ({:x}{:x})", std::process::id(), nanos);
+        let ticket = format!("{:x}{:x}", std::process::id(), nanos);
+        let owner = format!("{author} ({ticket})");
         Remote {
             folder,
             author,
             owner,
+            ticket,
             lock_settle: Duration::from_millis(1500),
         }
     }
@@ -114,13 +135,17 @@ impl<F: Folder> Remote<F> {
     }
 
     pub async fn meta(&self, name: &str) -> Result<Meta> {
+        Ok(self.look_meta(name).await?.0)
+    }
+
+    async fn look_meta(&self, name: &str) -> Result<(Meta, Seen)> {
         valid_name(name)?;
-        let data = self
+        let seen = self
             .folder
-            .get(&format!("{name}/{META}"))
+            .look(&format!("{name}/{META}"))
             .await?
             .ok_or_else(|| Error::NotFound(name.to_string()))?;
-        Ok(serde_json::from_slice(&data)?)
+        Ok((serde_json::from_slice(&seen.data)?, seen))
     }
 
     /// I progetti nella cartella: le sottocartelle che contengono un `project.json`.
@@ -150,24 +175,20 @@ impl<F: Folder> Remote<F> {
         Ok((v, self.version(name, v).await?))
     }
 
-    async fn write_version(
-        &self,
-        name: &str,
-        meta: &mut Meta,
-        project: &Project,
-        info: VersionInfo,
-    ) -> Result<()> {
-        // Prima la versione, poi la cronologia che la rende visibile.
-        self.folder
-            .put(
-                &version_path(name, info.version),
-                project.to_json()?.into_bytes(),
-            )
-            .await?;
-        meta.versions.push(info);
-        self.folder
-            .put(&format!("{name}/{META}"), serde_json::to_vec_pretty(meta)?)
-            .await
+    /// Scrive la copia completa della versione `from`, o della prima libera dopo: un numero può
+    /// essere già preso da un dispositivo che si è interrotto prima di aggiornare la cronologia.
+    async fn create_version(&self, name: &str, from: u32, project: &Project) -> Result<u32> {
+        let data = project.to_json()?.into_bytes();
+        for version in from..from + 100 {
+            if self
+                .folder
+                .create(&version_path(name, version), data.clone())
+                .await?
+            {
+                return Ok(version);
+            }
+        }
+        Err(Error::Exists(version_path(name, from)))
     }
 
     /// Carica un progetto nuovo nella cartella (versione 1).
@@ -183,70 +204,120 @@ impl<F: Folder> Remote<F> {
             .flat_map(|m| &m.layers)
             .map(|l| l.dataset.features.len())
             .sum();
-        let mut meta = Meta {
+        let version = self.create_version(name, 1, project).await?;
+        let meta = Meta {
             format: 1,
             title: project.name.clone(),
-            versions: vec![],
+            versions: vec![VersionInfo {
+                version,
+                author: self.author.clone(),
+                time: now(),
+                added: total,
+                updated: 0,
+                deleted: 0,
+                settings_changed: true,
+            }],
         };
-        let info = VersionInfo {
-            version: 1,
-            author: self.author.clone(),
-            time: now(),
-            added: total,
-            updated: 0,
-            deleted: 0,
-            settings_changed: true,
-        };
-        self.write_version(name, &mut meta, project, info).await?;
-        Ok(1)
-    }
-
-    async fn read_lock(&self, name: &str) -> Result<Option<Lock>> {
-        Ok(match self.folder.get(&format!("{name}/{LOCK}")).await? {
-            // Un lucchetto illeggibile (scritto a metà) vale come assente.
-            Some(data) => serde_json::from_slice(&data).ok(),
-            None => None,
-        })
-    }
-
-    async fn acquire(&self, name: &str) -> Result<()> {
-        if let Some(lock) = self.read_lock(name).await? {
-            if lock.owner != self.owner && lock.since + LOCK_TTL_SECS > now() {
-                return Err(Error::Locked {
-                    owner: lock.owner,
-                    since: lock.since,
-                });
-            }
+        let created = self
+            .folder
+            .create(&format!("{name}/{META}"), serde_json::to_vec_pretty(&meta)?)
+            .await?;
+        if !created {
+            // Un altro dispositivo ha pubblicato lo stesso nome nello stesso momento.
+            self.folder.delete(&version_path(name, version)).await?;
+            return Err(Error::Exists(name.to_string()));
         }
+        Ok(version)
+    }
+
+    fn ticket_path(&self, name: &str) -> String {
+        format!("{name}/{}{LOCK}", self.ticket)
+    }
+
+    async fn write_ticket(&self, name: &str) -> Result<()> {
         let mine = Lock {
             owner: self.owner.clone(),
             since: now(),
         };
         self.folder
-            .put(&format!("{name}/{LOCK}"), serde_json::to_vec(&mine)?)
-            .await?;
-        // Se un altro dispositivo l'ha scritto nello stesso momento, uno dei due lo vede.
-        tokio::time::sleep(self.lock_settle).await;
-        match self.read_lock(name).await? {
-            Some(lock) if lock.owner == self.owner => Ok(()),
-            Some(lock) => Err(Error::Locked {
-                owner: lock.owner,
-                since: lock.since,
-            }),
-            None => Err(Error::Locked {
-                owner: "another device".into(),
-                since: now(),
-            }),
+            .put(&self.ticket_path(name), serde_json::to_vec(&mine)?)
+            .await
+    }
+
+    /// Un altro dispositivo che sta scrivendo adesso, se c'è.
+    async fn other_ticket(&self, name: &str) -> Result<Option<Lock>> {
+        for file in self.folder.list(name).await? {
+            let path = format!("{name}/{file}");
+            if !file.ends_with(LOCK) || path == self.ticket_path(name) {
+                continue;
+            }
+            let Some(data) = self.folder.get(&path).await? else {
+                continue;
+            };
+            let Ok(lock) = serde_json::from_slice::<Lock>(&data) else {
+                // Scritto a metà: di qualcuno che sta arrivando o che si è interrotto. Si toglie,
+                // così non blocca per sempre, e per questa volta vale come presente.
+                self.folder.delete(&path).await?;
+                return Ok(Some(Lock {
+                    owner: "another device".into(),
+                    since: now(),
+                }));
+            };
+            if lock.since + LOCK_TTL_SECS > now() {
+                return Ok(Some(lock));
+            }
+            // Chi l'ha lasciato si è interrotto.
+            self.folder.delete(&path).await?;
         }
+        Ok(None)
+    }
+
+    async fn acquire(&self, name: &str) -> Result<()> {
+        for attempt in 1.. {
+            self.write_ticket(name).await?;
+            tokio::time::sleep(self.lock_settle).await;
+            let other = self.other_ticket(name).await;
+            if let Ok(None) = other {
+                return Ok(());
+            }
+            // Ci si ritira prima di aspettare, altrimenti due che si vedono a vicenda restano
+            // fermi tutti e due.
+            self.release(name).await?;
+            if let Some(lock) = other? {
+                if attempt >= LOCK_ATTEMPTS {
+                    return Err(Error::Locked {
+                        owner: lock.owner,
+                        since: lock.since,
+                    });
+                }
+            }
+            tokio::time::sleep(self.pause(attempt)).await;
+        }
+        unreachable!("si esce dal ciclo con un risultato")
+    }
+
+    /// Attesa prima di riprovare, diversa da un dispositivo all'altro: due che si sono ritirati
+    /// insieme non si ripresentano insieme.
+    fn pause(&self, attempt: u32) -> Duration {
+        let seed = self
+            .ticket
+            .bytes()
+            .fold(attempt, |h, b| h.wrapping_mul(31).wrapping_add(b.into()));
+        self.lock_settle.mul_f64(1.0 + f64::from(seed % 100) / 50.0)
     }
 
     async fn release(&self, name: &str) -> Result<()> {
-        if let Some(lock) = self.read_lock(name).await? {
-            if lock.owner == self.owner {
-                self.folder.delete(&format!("{name}/{LOCK}")).await?;
-            }
+        self.folder.delete(&self.ticket_path(name)).await
+    }
+
+    /// Rinnova il biglietto finché dura il lavoro: su una rete lenta caricare un progetto grande
+    /// può richiedere più di `LOCK_TTL_SECS`.
+    async fn keep_ticket(&self, name: &str) {
+        loop {
+            tokio::time::sleep(Duration::from_secs(LOCK_TTL_SECS / 4)).await;
+            // Se non riesce si riprova al giro dopo: ci sono tre occasioni prima della scadenza.
+            let _ = self.write_ticket(name).await;
         }
-        Ok(())
     }
 
     /// Sincronizza: `local` è stato modificato partendo da `base`, che è la versione
@@ -277,7 +348,10 @@ impl<F: Folder> Remote<F> {
             });
         }
         self.acquire(name).await?;
-        let result = self.sync_locked(name, base_version, base, local).await;
+        let result = tokio::select! {
+            result = self.sync_locked(name, base_version, base, local) => result,
+            _ = self.keep_ticket(name) => unreachable!("non finisce mai"),
+        };
         let released = self.release(name).await;
         let result = result?;
         released?;
@@ -291,43 +365,73 @@ impl<F: Folder> Remote<F> {
         base: &Project,
         local: &Project,
     ) -> Result<SyncResult> {
-        // Riletta dopo aver preso il lucchetto: qualcuno può aver scritto nel frattempo.
-        let mut meta = self.meta(name).await?;
-        let latest_version = meta.latest();
-        if base_version == 0 || base_version > latest_version {
-            return Err(Error::MissingVersion(base_version));
+        for _ in 0..WRITE_ATTEMPTS {
+            // Riletta dopo aver preso il lucchetto: qualcuno può aver scritto nel frattempo.
+            let (mut meta, seen) = self.look_meta(name).await?;
+            let latest_version = meta.latest();
+            if base_version == 0 || base_version > latest_version {
+                return Err(Error::MissingVersion(base_version));
+            }
+            let latest = self.version(name, latest_version).await?;
+            let outcome = merge(base, local, &latest);
+            let applied = diff(&latest, &outcome.project);
+            if applied.is_empty() {
+                return Ok(SyncResult {
+                    version: latest_version,
+                    project: latest,
+                    conflicts: outcome.conflicts,
+                    renumbered: outcome.renumbered,
+                    created_version: false,
+                });
+            }
+            let (added, updated, deleted) = applied.count();
+            // Prima la versione, poi la cronologia che la rende visibile.
+            let version = self
+                .create_version(name, latest_version + 1, &outcome.project)
+                .await?;
+            let info = VersionInfo {
+                version,
+                author: self.author.clone(),
+                time: now(),
+                added,
+                updated,
+                deleted,
+                settings_changed: applied.settings_changed,
+            };
+            meta.versions.push(info.clone());
+            let written = self
+                .folder
+                .replace(
+                    &format!("{name}/{META}"),
+                    &seen,
+                    serde_json::to_vec_pretty(&meta)?,
+                )
+                .await;
+            // Con la rete che va e viene la scrittura può essere riuscita anche se la risposta
+            // dice di no, o non è arrivata: conta quello che c'è nella cronologia.
+            let done = match written {
+                Ok(true) => true,
+                _ => match self.meta(name).await {
+                    Ok(meta) => meta.versions.contains(&info),
+                    Err(e) => return Err(written.err().unwrap_or(e)),
+                },
+            };
+            if done {
+                return Ok(SyncResult {
+                    version,
+                    project: outcome.project,
+                    conflicts: outcome.conflicts,
+                    renumbered: outcome.renumbered,
+                    created_version: true,
+                });
+            }
+            // Un altro ha scritto una versione mentre si caricava questa: si riparte dalla sua.
+            self.folder.delete(&version_path(name, version)).await?;
+            written?;
         }
-        let latest = self.version(name, latest_version).await?;
-        let outcome = merge(base, local, &latest);
-        let applied = diff(&latest, &outcome.project);
-        if applied.is_empty() {
-            return Ok(SyncResult {
-                version: latest_version,
-                project: latest,
-                conflicts: outcome.conflicts,
-                renumbered: outcome.renumbered,
-                created_version: false,
-            });
-        }
-        let (added, updated, deleted) = applied.count();
-        let version = latest_version + 1;
-        let info = VersionInfo {
-            version,
-            author: self.author.clone(),
-            time: now(),
-            added,
-            updated,
-            deleted,
-            settings_changed: applied.settings_changed,
-        };
-        self.write_version(name, &mut meta, &outcome.project, info)
-            .await?;
-        Ok(SyncResult {
-            version,
-            project: outcome.project,
-            conflicts: outcome.conflicts,
-            renumbered: outcome.renumbered,
-            created_version: true,
+        Err(Error::Locked {
+            owner: "another device".into(),
+            since: now(),
         })
     }
 

@@ -12,8 +12,8 @@ rgis-core = { path = "../rgis-core" }
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
-tokio = { version = "1.54.1", features = ["sync", "time", "fs"] }
+tokio = { version = "1.54.1", features = ["sync", "time", "fs", "io-util", "macros"] }
 url = "2.5.8"
 
 [dev-dependencies]
-tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread"] }
+tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread", "test-util"] }

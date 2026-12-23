@@ -4,7 +4,7 @@
 //! raggiunta con le sue API.
 //!
 //! Non essendoci un server che fa da arbitro, il merge lo fa il dispositivo (con
-//! `rgis-core`, lo stesso del server) e un file `retrofield.lock` evita che due dispositivi
+//! `rgis-core`, lo stesso del server) e un biglietto per dispositivo evita che due
 //! scrivano la stessa versione nello stesso momento. Il protocollo è descritto in [`remote`].
 
 pub mod folder;
@@ -12,7 +12,7 @@ pub mod gdrive;
 pub mod remote;
 pub mod webdav;
 
-pub use folder::{AnyFolder, Folder, LocalFolder, MemoryFolder};
+pub use folder::{AnyFolder, Folder, LocalFolder, MemoryFolder, Seen};
 pub use gdrive::GoogleDrive;
 pub use remote::{Lock, Meta, Remote, SyncResult, VersionInfo};
 pub use webdav::WebDav;

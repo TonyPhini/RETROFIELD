@@ -5,10 +5,14 @@
 //! non quella dell'account.
 
 use percent_encoding::percent_decode_str;
-use reqwest::{Method, StatusCode};
+use reqwest::{header, Method, StatusCode};
 use url::Url;
 
-use crate::{check_path, folder::Folder, Error, Result};
+use crate::{
+    check_path,
+    folder::{Folder, Seen},
+    Error, Result,
+};
 
 pub struct WebDav {
     client: reqwest::Client,
@@ -52,6 +56,36 @@ impl WebDav {
         Error::from_status(method, url, status.as_u16())
     }
 
+    /// Scrive il file, creando le cartelle che mancano. Falso se il server rifiuta la condizione
+    /// (412: il file esiste già, o non è più quello di prima).
+    async fn write(
+        &self,
+        path: &str,
+        data: Vec<u8>,
+        condition: Option<(header::HeaderName, &str)>,
+    ) -> Result<bool> {
+        check_path(path)?;
+        let url = self.url(path, false);
+        let send = |data: Vec<u8>| {
+            let mut req = self.request(Method::PUT, url.clone()).body(data);
+            if let Some((name, value)) = &condition {
+                req = req.header(name, *value);
+            }
+            req.send()
+        };
+        let mut status = send(data.clone()).await?.status();
+        // 409 (o 404 su alcuni server): manca la cartella che contiene il file.
+        if status == StatusCode::CONFLICT || status == StatusCode::NOT_FOUND {
+            self.make_parents(path).await?;
+            status = send(data).await?.status();
+        }
+        match status {
+            StatusCode::PRECONDITION_FAILED if condition.is_some() => Ok(false),
+            s if s.is_success() => Ok(true),
+            s => Err(Self::status_error(&Method::PUT, &url, s)),
+        }
+    }
+
     /// Crea le cartelle che contengono `path`, dalla più esterna: prima la cartella
     /// indicata nell'indirizzo (alla prima pubblicazione può non esistere), poi le altre.
     async fn make_parents(&self, path: &str) -> Result<()> {
@@ -75,40 +109,58 @@ impl WebDav {
 
 impl Folder for WebDav {
     async fn get(&self, path: &str) -> Result<Option<Vec<u8>>> {
+        Ok(self.look(path).await?.map(|seen| seen.data))
+    }
+
+    async fn look(&self, path: &str) -> Result<Option<Seen>> {
         check_path(path)?;
         let url = self.url(path, false);
         let res = self.request(Method::GET, url.clone()).send().await?;
         match res.status() {
             StatusCode::NOT_FOUND => Ok(None),
-            s if s.is_success() => Ok(Some(res.bytes().await?.to_vec())),
+            s if s.is_success() => {
+                // Un ETag debole («W/…») non vale per If-Match.
+                let tag = res
+                    .headers()
+                    .get(header::ETAG)
+                    .and_then(|v| v.to_str().ok())
+                    .filter(|v| !v.starts_with("W/"))
+                    .map(String::from);
+                let data = res.bytes().await?.to_vec();
+                Ok(Some(Seen { data, tag }))
+            }
             s => Err(Self::status_error(&Method::GET, &url, s)),
         }
     }
 
     async fn put(&self, path: &str, data: Vec<u8>) -> Result<()> {
-        check_path(path)?;
-        let url = self.url(path, false);
-        let mut status = self
-            .request(Method::PUT, url.clone())
-            .body(data.clone())
-            .send()
-            .await?
-            .status();
-        // 409 (o 404 su alcuni server): manca la cartella che contiene il file.
-        if status == StatusCode::CONFLICT || status == StatusCode::NOT_FOUND {
-            self.make_parents(path).await?;
-            status = self
-                .request(Method::PUT, url.clone())
-                .body(data)
-                .send()
+        self.write(path, data, None).await.map(|_| ())
+    }
+
+    async fn create(&self, path: &str, data: Vec<u8>) -> Result<bool> {
+        // Alcuni server ignorano la condizione: si controlla anche prima.
+        if self.get(path).await?.is_some() {
+            return Ok(false);
+        }
+        self.write(path, data, Some((header::IF_NONE_MATCH, "*")))
+            .await
+    }
+
+    async fn replace(&self, path: &str, seen: &Seen, data: Vec<u8>) -> Result<bool> {
+        if let Some(tag) = &seen.tag {
+            if self
+                .write(path, data.clone(), Some((header::IF_MATCH, tag)))
                 .await?
-                .status();
+            {
+                return Ok(true);
+            }
+            // Rifiutato: se il file è ancora quello visto, è l'etichetta che questo server (o un
+            // proxy davanti) non riconosce, e si scrive senza condizione.
         }
-        if status.is_success() {
-            Ok(())
-        } else {
-            Err(Self::status_error(&Method::PUT, &url, status))
+        if self.get(path).await?.as_deref() != Some(&seen.data[..]) {
+            return Ok(false);
         }
+        self.write(path, data, None).await
     }
 
     async fn delete(&self, path: &str) -> Result<()> {
